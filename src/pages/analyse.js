@@ -40,7 +40,7 @@ export default function analyse(app, params, q) {
     <div id="body"></div>`);
   const status = $('#status', app);
   const say = (s, cls = 'muted small') => { status.className = cls; status.innerHTML = s; };
-  $('#user', app).addEventListener('change', e => { setUser(e.target.value); showRecent(); });
+  $('#user', app).addEventListener('change', e => { setUser(e.target.value); if (gameId && /^\d+$/.test(gameId) && !$('#play-started', app)) load(gameId); else showRecent(); });
   $('#guess', app).addEventListener('change', e => store.set('guessFirst', e.target.checked));
   $('#url', app).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   $('#url', app).addEventListener('input', e => { if (e.target.value.trim().startsWith('[') || /^1\.\s/.test(e.target.value.trim())) { $('#pgn', app).style.display = 'block'; $('#pgn', app).value = e.target.value; e.target.value = ''; } });
@@ -51,6 +51,7 @@ export default function analyse(app, params, q) {
     const raw = $('#url', app).value.trim();
     const pgn = $('#pgn', app).value.trim();
     if (pgn) return run({ pgn, id: 'pgn-' + hash(pgn) });
+    if (!raw && gameId && /^\d+$/.test(gameId)) return load(gameId);
     const parsed = parseGameUrl(raw);
     if (!parsed) return say('That does not look like a chess.com game link. It should contain /game/live/123… or /analysis/game/live/123…', 'feedback bad');
     location.hash = `#/analyse/${parsed.id}`;
@@ -136,7 +137,7 @@ export default function analyse(app, params, q) {
     const body = $('#body', app);
     const W = { name: H.White, rating: H.WhiteElo }, B = { name: H.Black, rating: H.BlackElo };
     html(body, `
-      <div class="play" style="margin-top:1rem">
+      <div class="play" id="play-started" style="margin-top:1rem">
         <div>
           <div class="player" id="ptop"></div>
           <div class="board-col"><div class="evalbar" id="ebar"><div class="w"></div><span></span></div><div id="board" style="flex:1"></div></div>
