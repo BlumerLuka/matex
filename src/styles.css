@@ -127,3 +127,12 @@ table.t th, table.t td { text-align: left; padding: .45rem .5rem; border-bottom:
 table.t th { color: var(--muted); font-weight: 600; }
 .barcell { display: flex; height: 10px; border-radius: 99px; overflow: hidden; min-width: 90px; background: var(--panel2); }
 .barcell .w { background: var(--accent); } .barcell .d { background: #888; } .barcell .l { background: var(--bad); }
+
+@media (max-width: 600px) {
+  main { padding: .8rem; }
+  .top { padding: .5rem .8rem; gap: .4rem; }
+  nav a { padding: .35rem .55rem; font-size: .9rem; }
+  .card { padding: .8rem; }
+  .evalbar { width: 14px; }
+}
+.lcard .row { flex-wrap: nowrap; align-items: flex-start; }

@@ -9,7 +9,7 @@ import { engine, fmtScore } from '../lib/engine.js';
 import { store } from '../lib/store.js';
 import { schedule } from '../lib/srs.js';
 
-const REC = { white: ['italian', 'london'], e4: ['caro-kann'], d4: ['qgd', 'slav'] };
+const REC = ['italian', 'london', 'caro-kann', 'pirc', 'qgd', 'slav'];
 const custom = () => store.get('customOpenings', []);
 const allOpenings = () => [...OPENINGS, ...custom()];
 const findOpening = id => openingById(id) || custom().find(o => o.id === id);
@@ -22,7 +22,7 @@ export function openingList(app) {
   ];
   const srs = store.get('opSrs', {});
   const progress = o => { const s = srs[o.id] || {}; const n = (o.lines || []).length; const known = Object.values(s).filter(x => x.box >= 2).length; return n ? `${known}/${n} lines learned` : ''; };
-  const isRec = o => Object.values(REC).flat().some(k => o.id.includes(k));
+  const isRec = o => REC.includes(o.id);
   html(app, `<h1>Openings</h1>
     <p class="muted" style="max-width:820px">Pick <b>one opening for White, one answer to 1.e4 and one to 1.d4</b>, and stick with them. Below 2000 you don't need many lines: learn the ideas and the moves people really play online, then drill them until they're automatic. Green = a good first choice if you have no repertoire yet.</p>
     ${groups.map(g => { const os = allOpenings().filter(g.f); return os.length ? `<div class="op-group"><h2>${g.t}</h2><div class="grid">${os.map(o => `

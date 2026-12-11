@@ -150,7 +150,7 @@ export const TAGS = {
   'positional': { label: 'Drifted without a plan', themes: ['quietMove', 'advantage'], lesson: ['plan', 'worst piece'], tip: 'No tactic? Find your worst piece and improve it, or target their weakest point.' },
   'time': { label: 'Mistake in time trouble', themes: ['mateIn1', 'hangingPiece'], lesson: ['time'], tip: 'Spend more time early on critical moves, and play simple, safe moves when the clock is low.' },
   'rushed': { label: 'Moved too fast at a key moment', themes: [], lesson: ['blunder check', 'candidate'], tip: 'When captures or checks are in the air, slow down. That is where games are decided.' },
-  'endgame': { label: 'Endgame technique', themes: ['endgame', 'rookEndgame', 'pawnEndgame'], lesson: ['principles', 'king'], tip: 'In the endgame: activate your king, push passed pawns, and think in plans, not single moves.' },
+  'endgame': { label: 'Endgame technique', themes: ['endgame', 'rookEndgame', 'pawnEndgame'], lesson: ['endgame principles', 'endgame-principles', 'general endgame', 'activate'], tip: 'In the endgame: activate your king, push passed pawns, and think in plans, not single moves.' },
   'opening': { label: 'Opening gap', themes: [], lesson: ['opening principles', 'opening'], tip: 'Learn one opening for each colour from the Openings tab, just deep enough to reach a normal middlegame.' },
 };
 

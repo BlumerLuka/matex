@@ -31,6 +31,14 @@ export default function puzzles(app, params, q) {
     <div><div id="pboard"></div></div>
     <div class="side">
       <div class="card">
+        <div class="turn" id="turn"></div>
+        <div id="pfb" style="margin-top:.8rem"></div>
+        <div class="row" style="margin-top:.8rem">
+          <button id="hint">💡 Hint</button><button id="sol">Show solution</button><button id="retry" style="display:none">↺ Retry</button><span class="spacer"></span><button class="primary" id="next">Next ▶</button>
+        </div>
+        <div class="small muted" id="meta" style="margin-top:.8rem"></div>
+      </div>
+      <div class="card">
         <div class="tabs" id="modes">
           <button data-m="rated">Rated puzzles</button>
           <button data-m="mistakes">My mistakes <span class="pill" id="mcount"></span></button>
@@ -41,14 +49,6 @@ export default function puzzles(app, params, q) {
           <select id="diff"><option value="easier">Easier</option><option value="normal">Normal</option><option value="harder">Harder</option></select>
           <label class="row muted"><input type="checkbox" id="auto"/> Auto next</label>
         </div>
-      </div>
-      <div class="card">
-        <div class="turn" id="turn"></div>
-        <div id="pfb" style="margin-top:.8rem"></div>
-        <div class="row" style="margin-top:.8rem">
-          <button id="hint">💡 Hint</button><button id="sol">Show solution</button><button id="retry" style="display:none">↺ Retry</button><span class="spacer"></span><button class="primary" id="next">Next ▶</button>
-        </div>
-        <div class="small muted" id="meta" style="margin-top:.8rem"></div>
       </div>
       <div class="card"><div class="pz-stat" id="stats"></div><div id="weak" class="small" style="margin-top:.8rem"></div></div>
     </div></div>`);
