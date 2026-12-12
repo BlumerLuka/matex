@@ -2,7 +2,7 @@
 import { profile } from './profile.js';
 
 export const SOUND_SETS = [
-  ['standard', 'Standard'], ['piano', 'Piano'], ['nes', 'Retro'], ['sfx', 'Arcade'], ['futuristic', 'Futuristic'], ['lisp', 'Lisp'], ['off', 'Off'],
+  ['standard', 'On'], ['off', 'Off'],
 ];
 const FILE = { move: 'Move', capture: 'Capture', check: 'Check', error: 'Error', correct: 'Confirmation', victory: 'Victory', notify: 'GenericNotify' };
 const cache = {};
@@ -11,6 +11,7 @@ export function play(kind, set) {
   const p = profile();
   set = set || p.sound || 'standard';
   if (set === 'off' || !FILE[kind]) return;
+  set = 'standard'; // only one sound set now; older saved choices play the standard sounds
   const url = `${import.meta.env.BASE_URL}sounds/${set}/${FILE[kind]}.mp3`;
   let a = cache[url];
   if (!a) { a = cache[url] = new Audio(url); a.preload = 'auto'; }

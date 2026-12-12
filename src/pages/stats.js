@@ -68,10 +68,10 @@ export default function stats(app) {
     const solve = keys => { let a = 0, s = 0; for (const k of keys) { const v = ts[k]; if (v) { a += v[0]; s += v[1]; } } return a >= 5 ? (s / a) * 100 : null; };
     const missedTactic = ag.length ? ag.reduce((a, g) => a + (g.tags?.['missed-win'] || 0) + (g.tags?.['allowed-tactic'] || 0) + (g.tags?.['hung-piece'] || 0), 0) / ag.length : null;
     const areas = [
-      ['Opening', 'openings', avg(ag, g => g.phase?.opening), 'Accuracy in the first 10 moves', '#/openings'],
-      ['Middlegame', 'analyse', avg(ag, g => g.phase?.middlegame), 'Accuracy between opening and endgame', '#/learn'],
-      ['Endgame', 'lessons', avg(ag, g => g.phase?.endgame), 'Accuracy with few pieces left', '#/learn'],
-      ['Tactics', 'puzzles', solve(['fork', 'pin', 'skewer', 'hangingPiece', 'discoveredAttack', 'mateIn1', 'mateIn2', 'mateIn3', 'deflection', 'attraction']), 'Puzzle solve rate on tactical themes', '#/puzzles'],
+      ['Opening', 'openings', avg(ag, g => g.phase?.opening), 'Accuracy in the first 10 moves', '#/improve?a=opening'],
+      ['Middlegame', 'analyse', avg(ag, g => g.phase?.middlegame), 'Accuracy between opening and endgame', '#/improve?a=middlegame'],
+      ['Endgame', 'lessons', avg(ag, g => g.phase?.endgame), 'Accuracy with few pieces left', '#/improve?a=endgame'],
+      ['Tactics', 'puzzles', solve(['fork', 'pin', 'skewer', 'hangingPiece', 'discoveredAttack', 'mateIn1', 'mateIn2', 'mateIn3', 'deflection', 'attraction']), 'Puzzle solve rate on tactical themes', '#/improve?a=tactics'],
     ];
     const col = v => (v == null ? 'transparent' : v >= 85 ? 'var(--good)' : v >= 70 ? 'var(--acc)' : v >= 55 ? 'var(--warn)' : 'var(--bad)');
     const weakest = areas.filter(a => a[2] != null).sort((a, b) => a[2] - b[2])[0];
@@ -91,7 +91,7 @@ export default function stats(app) {
       ${goal ? `<div class="card" style="margin-top:var(--s3)"><div class="card-h"><h3>Your goals</h3><a class="small" href="#/profile">Change</a></div><div class="grid g2">${goal}</div></div>` : ''}
       <div class="sec-title"><h2>Strength by area</h2><span class="muted">${plural(ag.length, 'analysed game')} of ${gs.length}</span></div>
       <div class="grid g4">${areas.map(([n, ic, v, d, href]) => `<a class="card lcard" href="${href}" style="gap:var(--s3)"><div class="row between"><span class="row small muted" style="gap:6px">${icon(ic, 'sm')}${n}</span>${weakest && weakest[0] === n ? '<span class="tag warn">Weakest</span>' : ''}</div>
-        <div style="font-size:30px;font-weight:700;letter-spacing:-.02em">${v == null ? '<span class="faint" style="font-size:16px;font-weight:500">Not enough data</span>' : v.toFixed(0)}</div><div class="meter"><div class="bar"><div style="width:${v ?? 0}%;background:${col(v)}"></div></div></div><span class="xs muted">${d}</span></a>`).join('')}</div>
+        <div style="font-size:30px;font-weight:700;letter-spacing:-.02em">${v == null ? '<span class="faint" style="font-size:16px;font-weight:500">Not enough data</span>' : v.toFixed(0)}</div><div class="meter"><div class="bar"><div style="width:${v ?? 0}%;background:${col(v)}"></div></div></div><span class="xs muted">${d}</span><span class="xs ia-more">How to get better ${icon('chevRight', 'sm')}</span></a>`).join('')}</div>
       ${unanalysed ? `<div class="card row between" style="margin-top:var(--s3)" id="qa"><div class="grow"><b>${plural(unanalysed, 'game')} in this period ${unanalysed === 1 ? 'is' : 'are'} not analysed yet.</b> <span class="small muted">A quick analysis of your latest games makes these scores reliable. It runs in this tab, about 15 seconds per game.</span><div class="progress hidden" id="qbar" style="margin-top:var(--s2)"><div style="width:0"></div></div></div><button class="btn pri" id="qgo">${icon('analyse', 'sm')}Analyse ${Math.min(20, unanalysed)} games</button></div>` : ''}
       <div class="sec-title"><h2>Results</h2><span class="muted">${plural(gs.length, 'game')} · score ${score(gs)}%</span></div>
       ${gs.length ? `<div class="grid g3">

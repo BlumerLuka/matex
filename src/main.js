@@ -12,6 +12,7 @@ import { learnList, lesson } from './pages/learn.js';
 import { openingList, opening } from './pages/openings.js';
 import puzzles from './pages/puzzles.js';
 import plan from './pages/plan.js';
+import improve from './pages/improve.js';
 import stats from './pages/stats.js';
 import profilePage from './pages/profile.js';
 import { engine } from './lib/engine.js';
@@ -24,8 +25,8 @@ const NAV = [
   ['games', 'Games', 'games'], ['puzzles', 'Puzzles', 'puzzles'], ['openings', 'Openings', 'openings'],
   ['learn', 'Lessons', 'lessons'], ['stats', 'Stats', 'stats'],
 ];
-const routes = { welcome, '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, stats, profile: profilePage };
-const section = n => ({ game: 'games', analyse: 'games', '': 'home', board: 'home', train: 'home', lesson: 'learn', opening: 'openings', plan: 'learn' }[n] ?? n);
+const routes = { welcome, '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, improve, stats, profile: profilePage };
+const section = n => ({ game: 'games', analyse: 'games', '': 'home', board: 'home', train: 'home', lesson: 'learn', opening: 'openings', plan: 'learn', improve: 'stats' }[n] ?? n);
 
 function renderNav() {
   const p = profile();
@@ -94,14 +95,4 @@ Promise.race([initSync().catch(() => {}), new Promise(r => setTimeout(r, 6000))]
   onAuth(() => { if (!isOnboarded() && !location.hash.startsWith('#/welcome')) route(); });
 });
 
-// Hide the floating nav while scrolling down, bring it back when scrolling up or near the top.
-let lastY = 0;
-window.addEventListener('scroll', () => {
-  const y = window.scrollY, wrap = document.querySelector('.nav-wrap');
-  if (!wrap) return;
-  if (window.innerWidth <= 600) { wrap.classList.remove('away'); lastY = y; return; } // the bottom bar always stays
-  if (y < 80 || y < lastY - 4) wrap.classList.remove('away');
-  else if (y > lastY + 4) wrap.classList.add('away');
-  lastY = y;
-}, { passive: true });
-window.addEventListener('hashchange', () => document.querySelector('.nav-wrap')?.classList.remove('away'));
+// The nav is a fixed sidebar on desktop and a fixed bottom bar on mobile, so it never moves.

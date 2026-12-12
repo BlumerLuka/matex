@@ -10,6 +10,8 @@ import { LESSONS, OPENINGS, lessonsFor } from '../lib/lessons.js';
 import { TAGS } from '../lib/explain.js';
 import { miniBoard } from '../lib/optree.js';
 import { reviewing } from '../lib/autoreview.js';
+import { createBoard, colorOf } from '../lib/board.js';
+import { play } from '../lib/sound.js';
 
 const LV = ['Core', 'Club', 'Advanced'];
 const finalFen = pgn => { try { const c = new Chess(); c.loadPgn(pgn); return c.fen(); } catch { return null; } };
@@ -37,7 +39,7 @@ export default function home(app) {
         <div id="next"><h1 class="hero-h">Ready for some chess?</h1></div>
         <div class="rchips" id="rchips"></div>
       </div>
-      <div class="hero-board" id="hb"></div>
+      <div class="dpz" id="dpz"><div class="dpz-h"><span class="dpz-t">${icon('puzzles', 'sm')}Puzzle of the day</span><span class="xs muted" id="dpzr"></span></div><div class="dpz-b" id="dpzb"><div class="skel" style="aspect-ratio:1"></div></div><div class="dpz-f" id="dpzf"><span class="small muted">Loading</span></div></div>
     </section>
 
     <div class="sec-title"><h2>Your recent games</h2><a class="small" href="#/games">All games</a></div>
@@ -85,6 +87,51 @@ export default function home(app) {
     }
   }
   nextUp([]);
+  dailyPuzzle();
+
+  // Puzzle of the day: one puzzle near your puzzle rating, the same all day, playable right here.
+  async function dailyPuzzle() {
+    let data; try { data = await fetch(`${import.meta.env.BASE_URL}puzzles.json`).then(r => r.json()); } catch { return; }
+    if (!alive) return;
+    const day = Math.floor(Date.now() / 864e5), pr = store.get('pzRating', 1500);
+    let pool = data.filter(x => Math.abs(x[3] - pr) <= 150 && x[2].split(' ').length >= 4);
+    if (!pool.length) pool = data;
+    const pz = pool[(day * 2654435761 >>> 0) % pool.length];
+    const moves = pz[2].split(' '), me = colorOf(pz[1]) === 'white' ? 'black' : 'white';
+    const st = store.get('dailyPz', {}), solvedToday = st.day === day && st.done;
+    $('#dpzr', app).textContent = `Rated ${pz[3]}`;
+    $('#dpzb', app).innerHTML = '';
+    const fb = (t, cls = '') => { $('#dpzf', app).innerHTML = `<span class="dpz-msg ${cls}">${t}</span>`; };
+    let fen = pz[1], idx = 0, tries = 0;
+    const apply = uci => { const c = new Chess(fen); c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' }); fen = c.fen(); return [uci.slice(0, 2), uci.slice(2, 4)]; };
+    const board = createBoard($('#dpzb', app), { orientation: me, onMove });
+    const anim = board.cg.state.animation.enabled; board.cg.set({ animation: { enabled: false } }); // no slide from the start position
+    setTimeout(() => board.cg.set({ animation: { enabled: anim } }), 50);
+    const wait = (f, ms) => setTimeout(() => { if (alive) f(); }, ms);
+    const done = () => {
+      $('#dpz', app).classList.add('win'); play('correct');
+      fb(`${icon('check', 'sm')}${tries ? 'Solved' : 'Solved first try'}. A new one tomorrow. <a href="#/puzzles">More puzzles</a>`, 'good');
+      store.set('dailyPz', { day, done: true, id: pz[0] });
+    };
+    if (solvedToday) { for (const m of moves) apply(m); const u = moves[moves.length - 1]; board.set({ fen, lastMove: [u.slice(0, 2), u.slice(2, 4)], sound: false }); $('#dpz', app).classList.add('win'); fb(`${icon('check', 'sm')}Solved today. A new one tomorrow. <a href="#/puzzles">More puzzles</a>`, 'good'); return; }
+    board.set({ fen });
+    fb(`<span class="small muted">Get ready</span>`);
+    wait(() => { const lm = apply(moves[0]); idx = 1; board.set({ fen, lastMove: lm, interactive: me }); fb(`<b>${me === 'white' ? 'White' : 'Black'} to move.</b> <span class="muted">Find the best move.</span> <button class="linkbtn" id="dpzh">Hint</button>`); hintBtn(); }, 700);
+    function hintBtn() { const h = $('#dpzh', app); if (h) h.onclick = () => board.shapes([{ orig: moves[idx].slice(0, 2), brush: 'green' }]); }
+    function onMove(mv, nf) {
+      const want = moves[idx], got = mv.from + mv.to + (mv.promotion && want.length > 4 ? mv.promotion : '');
+      const mate = new Chess(nf).isCheckmate();
+      if (got !== want && !mate) {
+        tries++; play('error'); fb(`<b class="bad">Not that one.</b> <span class="muted">Try again.</span> <button class="linkbtn" id="dpzh">Hint</button>`); hintBtn();
+        board.set({ fen: nf, lastMove: [mv.from, mv.to], sound: false });
+        wait(() => board.set({ fen, interactive: me, sound: false }), 450); return;
+      }
+      fen = nf; idx++; board.set({ fen, lastMove: [mv.from, mv.to], interactive: false, sound: false });
+      if (idx >= moves.length || mate) return done();
+      fb(`<b class="good">Good.</b> <span class="muted">Keep going.</span>`);
+      wait(() => { const lm = apply(moves[idx]); idx++; board.set({ fen, lastMove: lm, interactive: me }); fb(`<b>Your move again.</b> <button class="linkbtn" id="dpzh">Hint</button>`); hintBtn(); }, 500);
+    }
+  }
 
   if (!p.username) return () => { alive = false; };
   playerStats(p.username).then(s => {
@@ -104,8 +151,6 @@ export default function home(app) {
         <div class="gm xs muted"><span>${reviewing.id === r.id ? 'Reviewing…' : acc != null ? `${(+acc).toFixed(0)}% accuracy${a?.gr ? ` · played like ${a.gr}` : ''}` : 'Not reviewed'}</span><span>${fmtDate(r.end, { day: 'numeric', month: 'short' })}</span></div></a>`;
     }).join('') || '<p class="small muted">No games on chess.com yet.</p>';
     $$('#gstrip [data-id]', app).forEach(el => el.onclick = () => { const r = rows.find(x => x.id === el.dataset.id); rememberGame(r); location.hash = `#/game/${r.id}`; });
-    const last = rows[0]; const fen = last && finalFen(last.pgn);
-    if (fen) $('#hb', app).innerHTML = miniBoard(fen, last.meW ? 'white' : 'black');
     nextUp(rows);
   };
   recentGames(p.username, 8).then(gs => { if (!alive) return; rows = gs.map(g => gameRow(g, p.username)); drawGames(); })

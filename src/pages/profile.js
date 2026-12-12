@@ -40,9 +40,9 @@ export default function profilePage(app) {
         </div>
         <div class="card pad-lg stack lg">
           <div class="card-h" style="margin:0"><h3>Sounds</h3><span class="xs muted">Click one to hear it</span></div>
-          <div class="sound-pick" id="spick">${SOUND_SETS.map(([id, n]) => `<button data-s="${id}" class="${(p.sound || 'standard') === id ? 'on' : ''}">${icon(id === 'off' ? 'x' : 'play', 'sm')}${esc(n)}</button>`).join('')}</div>
+          <div class="sound-pick" id="spick">${SOUND_SETS.map(([id, n]) => `<button data-s="${id}" class="${((p.sound || 'standard') === 'off' ? 'off' : 'standard') === id ? 'on' : ''}">${icon(id === 'off' ? 'x' : 'play', 'sm')}${esc(n)}</button>`).join('')}</div>
           <div class="field"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05" value="${p.volume ?? 0.7}"/></div>
-          <p class="xs faint">Sound sets from lichess: Standard, Piano, Retro, Arcade and Futuristic by Enigmahack (AGPLv3+), Lisp by EdinburghCollective (CC BY-NC-SA 4.0).</p>
+          <p class="xs faint">Sounds from lichess (standard set, AGPLv3+).</p>
         </div>
         <div class="card pad-lg stack">
           <div class="card-h" style="margin:0"><h3>Training settings</h3></div>
