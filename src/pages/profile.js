@@ -145,7 +145,7 @@ export default function profilePage(app) {
         e.preventDefault(); const em = $('#em', el).value.trim(), pw = $('#pw', el).value;
         try {
           if (modeIn) await signIn(em, pw);
-          else { const d = await signUp(em, pw); if (!d.session) $('#aerr', el).innerHTML = '<span class="good">Almost done: confirm the link we sent to your email, then sign in.</span>'; }
+          else { const d = await signUp(em, pw); if (!d.session) $('#aerr', el).innerHTML = d.user && !(d.user.identities || []).length ? '<span class="bad">This email already has an account. Sign in instead, or use Forgot password.</span>' : '<span class="good">Almost done: confirm the link we sent to your email, then sign in.</span>'; }
         } catch (err) { $('#aerr', el).innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
       };
     };

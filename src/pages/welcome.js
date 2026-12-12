@@ -64,17 +64,17 @@ export default function welcome(app) {
       b.innerHTML = `<h2>You are signed in</h2><p class="muted">Signed in as <b style="color:var(--text)">${esc(u.email)}</b>. Your progress is saved to this account.</p>${nav()}`;
       bindNav(); return;
     }
-    let mode = store.get('onbMode', 'up');
+    let mode = store.get('onbMode', 'up'), prefill = '', notice = '';
     const draw = () => {
       b.innerHTML = `<h2>${mode === 'up' ? `Create your ${esc(SITE_NAME)} account` : 'Welcome back'}</h2>
         <p class="muted">${mode === 'up' ? 'Free, and your progress follows you to every device.' : 'Sign in to continue where you left off.'}</p>
         <div class="seg wide" style="margin:var(--s4) 0"><button data-m="up" class="${mode === 'up' ? 'on' : ''}">Create account</button><button data-m="in" class="${mode === 'in' ? 'on' : ''}">Sign in</button></div>
         ${signupSent && mode === 'up' ? `<div class="fb ok">${icon('check', 'sm')}<span>We sent a confirmation link to <b>${esc(signupSent)}</b>. Click it and you come straight back here, signed in. No email? Check your spam folder.</span></div>` : `
-        <form class="stack" id="af"><div class="field"><label for="em">Email</label><input class="input" id="em" type="email" autocomplete="email" required/></div>
+        <form class="stack" id="af"><div class="field"><label for="em">Email</label><input class="input" id="em" type="email" autocomplete="email" value="${esc(prefill)}" required/></div>
           <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="8" required/>${mode === 'up' ? '<span class="hint">At least 8 characters.</span>' : ''}</div>
-          <div id="err" class="small"></div>
+          <div id="err" class="small">${notice}</div>
           <div class="row between"><button class="btn pri" type="submit" id="go">${mode === 'up' ? 'Create account' : 'Sign in'}${icon('chevRight', 'sm')}</button>${mode === 'in' ? '<button type="button" class="btn ghost sm" id="forgot">Forgot password</button>' : ''}</div></form>`}`;
-      $$('[data-m]', b).forEach(x => x.onclick = () => { mode = x.dataset.m; store.set('onbMode', mode, { silent: true }); signupSent = ''; draw(); });
+      $$('[data-m]', b).forEach(x => x.onclick = () => { mode = x.dataset.m; store.set('onbMode', mode, { silent: true }); signupSent = ''; notice = ''; prefill = $('#em', b)?.value.trim() || prefill; draw(); });
       $('#forgot', b)?.addEventListener('click', async () => { const em = $('#em', b).value.trim(); if (!em) return ($('#err', b).innerHTML = '<span class="bad">Enter your email first.</span>'); try { await resetPassword(em); $('#err', b).innerHTML = '<span class="good">Check your inbox for a reset link.</span>'; } catch (err) { $('#err', b).innerHTML = `<span class="bad">${esc(err.message)}</span>`; } });
       const f = $('#af', b);
       if (f) f.onsubmit = async e => {
@@ -82,12 +82,19 @@ export default function welcome(app) {
         $('#go', b).disabled = true; $('#go', b).innerHTML = '<div class="spinner"></div>';
         try {
           if (mode === 'in') { await signIn(em, pw); await afterSignIn(); }
-          else { const d = await signUp(em, pw); if (d.session) await afterSignIn(); else { signupSent = em; draw(); } }
-        } catch (err) { $('#err', b).innerHTML = `<span class="bad">${esc(err.message)}</span>`; $('#go', b).disabled = false; $('#go', b).innerHTML = `${mode === 'up' ? 'Create account' : 'Sign in'}`; }
+          else {
+            const d = await signUp(em, pw);
+            if (d.session) await afterSignIn();
+            // Supabase answers a sign-up for an existing email without an error and without sending mail: switch to sign in.
+            else if (d.user && !(d.user.identities || []).length) { mode = 'in'; store.set('onbMode', mode, { silent: true }); prefill = em; notice = `<span class="bad">This email already has a ${esc(SITE_NAME)} account. Sign in with your password, or use Forgot password.</span>`; draw(); $('#pw', b)?.focus(); }
+            else { signupSent = em; draw(); }
+          }
+        } catch (err) { $('#err', b).innerHTML = `<span class="bad">${esc(friendly(err))}</span>`; $('#go', b).disabled = false; $('#go', b).innerHTML = `${mode === 'up' ? 'Create account' : 'Sign in'}`; }
       };
     };
     draw();
   }
+  const friendly = err => /invalid login credentials/i.test(err.message) ? 'Wrong email or password. Forgot it? Use Forgot password below.' : /email not confirmed/i.test(err.message) ? 'Confirm the link in your email first, then sign in.' : err.message;
   async function afterSignIn() {
     await whenPulled();
     if (!alive) return;
