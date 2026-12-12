@@ -4,31 +4,38 @@ import { store, onStoreSet } from './store.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 
 export const syncEnabled = () => !!(SUPABASE_URL && SUPABASE_ANON_KEY);
-let sb = null, session = null, timer = null, pulling = false;
+let sb = null, session = null, timer = null, pulling = false, recovery = false;
 const listeners = new Set();
 export const onAuth = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = () => listeners.forEach(f => f(session));
 export const currentUser = () => session?.user || null;
+export const inRecovery = () => recovery;
+const home = () => location.origin + location.pathname;
 
 async function client() {
   if (!syncEnabled()) return null;
-  if (!sb) { const { createClient } = await import('@supabase/supabase-js'); sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }
+  if (!sb) { const { createClient } = await import('@supabase/supabase-js'); sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true } }); }
   return sb;
 }
 export async function initSync() {
   const c = await client(); if (!c) return;
+  c.auth.onAuthStateChange((e, s) => {
+    const was = session?.user?.id; session = s;
+    if (e === 'PASSWORD_RECOVERY') recovery = true;
+    emit(); if (s && s.user.id !== was) pull();
+  });
   const { data } = await c.auth.getSession(); session = data.session; emit();
-  c.auth.onAuthStateChange((_e, s) => { const was = session?.user?.id; session = s; emit(); if (s && s.user.id !== was) pull(); });
   if (session) pull();
   onStoreSet(() => { if (session && !pulling) { clearTimeout(timer); timer = setTimeout(push, 2500); } });
   window.addEventListener('beforeunload', () => { if (timer) { clearTimeout(timer); push(); } });
 }
 export async function signUp(email, password) {
-  const c = await client(); const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname + '#/profile' } });
+  const c = await client(); const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: home() } });
   if (error) throw error; return data;
 }
 export async function signIn(email, password) { const c = await client(); const { error } = await c.auth.signInWithPassword({ email, password }); if (error) throw error; }
-export async function resetPassword(email) { const c = await client(); const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '#/profile' }); if (error) throw error; }
+export async function resetPassword(email) { const c = await client(); const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: home() }); if (error) throw error; }
+export async function updatePassword(password) { const c = await client(); const { error } = await c.auth.updateUser({ password }); if (error) throw error; recovery = false; emit(); }
 export async function signOut() { const c = await client(); await push(); await c.auth.signOut(); }
 
 function snapshot() {

@@ -3,7 +3,7 @@ import { $, $$, esc, html, icon, toast, seg, bindSegs, sw, tip } from '../ui.js'
 import { profile, saveProfile, BOARDS, boardImage } from '../lib/profile.js';
 import { player, playerStats } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
-import { syncEnabled, currentUser, onAuth, signIn, signUp, signOut, resetPassword } from '../lib/sync.js';
+import { syncEnabled, currentUser, onAuth, signIn, signUp, signOut, resetPassword, inRecovery, updatePassword } from '../lib/sync.js';
 
 export default function profilePage(app) {
   let p = profile();
@@ -138,6 +138,13 @@ export default function profilePage(app) {
       return;
     }
     const u = currentUser();
+    if (u && inRecovery()) {
+      el.innerHTML = `<div class="card-h" style="margin:0"><h3>Set a new password</h3>${icon('lock', 'sm')}</div>
+        <form class="stack" id="npf"><div class="field"><label for="np">New password</label><input class="input" id="np" type="password" autocomplete="new-password" minlength="8" required/><span class="hint">At least 8 characters.</span></div>
+          <div id="nperr" class="small"></div><div class="row"><button class="btn pri" type="submit">Save password</button></div></form>`;
+      $('#npf', el).onsubmit = async e => { e.preventDefault(); try { await updatePassword($('#np', el).value); toast('Password changed. You are signed in.'); } catch (err) { $('#nperr', el).innerHTML = `<span class="bad">${esc(err.message)}</span>`; } };
+      return;
+    }
     if (u) {
       el.innerHTML = `<div class="card-h" style="margin:0"><h3>Account</h3><span class="tag good">${icon('cloud', 'sm')}Synced</span></div>
         <div class="kv"><span>Signed in as</span><b>${esc(u.email)}</b></div><div class="kv"><span>Last sync</span><span>${store.get('_lastSync') ? new Date(store.get('_lastSync')).toLocaleString('en-GB') : 'just now'}</span></div>

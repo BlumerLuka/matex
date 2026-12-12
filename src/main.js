@@ -1,5 +1,5 @@
 import './styles.css';
-import { $, $$, icon, logo, esc } from './ui.js';
+import { $, $$, icon, logo, esc, toast } from './ui.js';
 import games from './pages/games.js';
 import game from './pages/game.js';
 import { learnList, lesson } from './pages/learn.js';
@@ -32,8 +32,15 @@ function markNav() {
 }
 
 let cleanup = null;
+// Email links (confirm sign-up, reset password) come back with the login code in the address.
+// Keep only that part so the account library can read it, and show the profile meanwhile.
+const AUTH_RE = /(access_token|error_description)=/;
+const authReturn = AUTH_RE.test(location.hash);
+if (authReturn) { const h = location.hash; history.replaceState(null, '', location.pathname + h.slice(h.lastIndexOf('#', h.search(AUTH_RE)))); }
+
 function route() {
-  const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
+  const authing = AUTH_RE.test(location.hash);
+  const [path, query = ''] = authing ? ['profile'] : location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...rest] = path.split('/');
   const page = routes[name] || games;
   try { cleanup?.(); } catch {}
@@ -48,4 +55,9 @@ renderNav();
 window.addEventListener('profile', renderNav);
 window.addEventListener('hashchange', route);
 route();
-initSync();
+initSync().then(() => {
+  if (!authReturn) return;
+  const err = new URLSearchParams(location.hash.slice(1)).get('error_description');
+  if (location.hash !== '#/profile') location.hash = '#/profile';
+  if (err) setTimeout(() => toast(err.replace(/\+/g, ' ')), 300);
+});
