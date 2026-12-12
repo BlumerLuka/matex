@@ -1,7 +1,7 @@
 // Notes: anyone with a Matex account can suggest an improvement. The owner sees every note and can
 // approve some with the update password; a GitHub Action then makes the change and publishes it.
 import { $, $$, esc, html, icon, fmtDate, toast } from '../ui.js';
-import { client, currentUser } from '../lib/sync.js';
+import { client, currentUser, onAuth } from '../lib/sync.js';
 import { profile } from '../lib/profile.js';
 
 const STATUS = {
@@ -10,7 +10,8 @@ const STATUS = {
 };
 
 export async function addNote(body) {
-  const c = await client(); if (!c || !currentUser()) throw new Error('Sign in to leave a note.');
+  const c = await client(); if (!c) throw new Error('Sign in to leave a note.');
+  if (!currentUser()) { const { data } = await c.auth.getSession(); if (!data.session) throw new Error('Sign in to leave a note.'); }
   const p = profile();
   const { error } = await c.from('notes').insert({ body: body.trim(), author: (p.displayName || p.username || 'Friend').slice(0, 40) });
   if (error) throw error;
@@ -27,6 +28,7 @@ export default function notes(app) {
     <div class="sec-title"><h2 id="ntitle">Your notes</h2></div>
     <div id="nlist"><div class="loading"><div class="spinner"></div>Loading</div></div>`);
 
+  onAuth(() => { if (alive) load(); });
   $('#nsend', app).onclick = async () => {
     const t = $('#nbody', app).value;
     if (t.trim().length < 3) return toast('Write a little more first.');
@@ -35,13 +37,16 @@ export default function notes(app) {
 
   async function load() {
     const c = await client(); if (!alive) return;
-    if (!c || !currentUser()) { $('#nlist', app).innerHTML = '<p class="small muted">Sign in to leave and see notes.</p>'; return; }
+    // Wait for the saved sign-in to be read, so the page does not think you are signed out.
+    if (c && !currentUser()) { const { data } = await c.auth.getSession(); if (!alive) return; if (!data.session) { $('#nlist', app).innerHTML = '<p class="small muted">Sign in to leave and see notes.</p>'; return; } }
+    if (!c) { $('#nlist', app).innerHTML = '<p class="small muted">Sign in to leave and see notes.</p>'; return; }
     const [o, ex, r] = await Promise.all([c.rpc('matex_is_owner'), c.rpc('matex_owner_exists'), c.from('notes').select('*').order('created_at', { ascending: false }).limit(200)]);
     if (!alive) return;
-    if (r.error) { $('#nlist', app).innerHTML = `<p class="small muted">Notes are not set up yet (${esc(r.error.message)}).</p>`; return; }
-    owner = !!o.data; ownerExists = ex.data !== false; list = r.data || [];
+    owner = o.data === true; ownerExists = ex.data !== false; list = r.data || [];
     $('#ntitle', app).textContent = owner ? 'All notes' : 'Your notes';
-    drawOwner(); drawList();
+    drawOwner();
+    if (r.error) { $('#nlist', app).innerHTML = `<p class="small muted">Could not load notes: ${esc(r.error.message)}</p>`; return; }
+    drawList();
   }
 
   function drawOwner() {
