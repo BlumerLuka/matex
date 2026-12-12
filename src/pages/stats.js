@@ -2,7 +2,7 @@
 import { $, $$, esc, html, icon, tcIcon, seg, bindSegs, dropdown, bindDropdowns, empty, fmtDate, tip, plural } from '../ui.js';
 import { archives, monthGames, gameRow, playerStats } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
-import { profile } from '../lib/profile.js';
+import { profile, goalTcs as goalTcsOf, goalFor } from '../lib/profile.js';
 import { TAGS } from '../lib/explain.js';
 import { lessonsFor } from '../lib/lessons.js';
 import { parseGame, runAnalysis, saveSummary } from '../lib/analysis.js';
@@ -58,9 +58,9 @@ export default function stats(app) {
     }).join('') + (store.get('pzCount', 0) ? `<div class="card rcard"><div class="lbl">${icon('puzzles', 'sm')}Puzzles</div><div class="val"><b>${Math.round(store.get('pzRating', 1500))}</b></div>${spark(store.get('pzHist', []), 'pz')}<div class="xs muted">${plural(store.get('pzCount', 0), 'puzzle')} solved on Matex</div></div>` : '');
 
     // Goal
-    const goalTcs = p.goalTc.split('+');
-    const goal = goalTcs.map(t => { const r = st['chess_' + t]?.last?.rating; if (!r) return ''; const start = Math.min(r, ...(rows.filter(x => x.tc === t).map(x => x.rating))); const pct = Math.max(0, Math.min(100, ((r - (start - 100)) / (p.goalRating - (start - 100))) * 100));
-      return `<div class="meter"><div class="top"><span class="row small muted" style="gap:6px">${tcIcon(t)}${cap(t)}</span><span class="small"><b style="font-size:15px">${r}</b> <span class="muted">/ ${p.goalRating}</span></span></div><div class="bar"><div style="width:${pct}%;background:${r >= p.goalRating ? 'var(--good)' : 'var(--acc)'}"></div></div><span class="xs muted">${r >= p.goalRating ? 'Goal reached' : `${p.goalRating - r} points to go`}</span></div>`; }).join('');
+    const gt = goalTcsOf(p);
+    const goal = gt.map(t => { const GR = goalFor(p, t); const r = st['chess_' + t]?.last?.rating; if (!r) return ''; const start = Math.min(r, ...(rows.filter(x => x.tc === t).map(x => x.rating))); const pct = Math.max(0, Math.min(100, ((r - (start - 100)) / (GR - (start - 100))) * 100));
+      return `<div class="meter"><div class="top"><span class="row small muted" style="gap:6px">${tcIcon(t)}${cap(t)}</span><span class="small"><b style="font-size:15px">${r}</b> <span class="muted">/ ${GR}</span></span></div><div class="bar"><div style="width:${pct}%;background:${r >= GR ? 'var(--good)' : 'var(--acc)'}"></div></div><span class="xs muted">${r >= GR ? 'Goal reached' : `${GR - r} points to go`}</span></div>`; }).join('');
 
     // Strength by area
     const avg = (arr, f) => { const v = arr.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -88,7 +88,7 @@ export default function stats(app) {
 
     html(body, `
       <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">${rcards}</div>
-      ${goal ? `<div class="card" style="margin-top:var(--s3)"><div class="card-h"><h3>Your goal: ${p.goalRating}</h3><a class="small" href="#/profile">Change</a></div><div class="grid g2">${goal}</div></div>` : ''}
+      ${goal ? `<div class="card" style="margin-top:var(--s3)"><div class="card-h"><h3>Your goals</h3><a class="small" href="#/profile">Change</a></div><div class="grid g2">${goal}</div></div>` : ''}
       <div class="sec-title"><h2>Strength by area ${tip('Opening, middlegame and endgame scores are your average move accuracy in analysed games of this period. Tactics is your solve rate on tactical puzzles.')}</h2><span class="muted">${plural(ag.length, 'analysed game')} of ${gs.length}</span></div>
       <div class="grid g4">${areas.map(([n, ic, v, d, href]) => `<a class="card lcard" href="${href}" style="gap:var(--s3)"><div class="row between"><span class="row small muted" style="gap:6px">${icon(ic, 'sm')}${n}</span>${weakest && weakest[0] === n ? '<span class="tag warn">Weakest</span>' : ''}</div>
         <div style="font-size:30px;font-weight:700;letter-spacing:-.02em">${v == null ? '<span class="faint" style="font-size:16px;font-weight:500">Not enough data</span>' : v.toFixed(0)}</div><div class="meter"><div class="bar"><div style="width:${v ?? 0}%;background:${col(v)}"></div></div></div><span class="xs muted">${d}</span></a>`).join('')}</div>

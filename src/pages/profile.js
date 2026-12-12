@@ -1,6 +1,7 @@
 // Profile: the one place for chess.com username, goal, picture, board look, settings and account.
 import { $, $$, esc, html, icon, toast, seg, bindSegs, sw, tip } from '../ui.js';
-import { profile, saveProfile, BOARDS, boardImage } from '../lib/profile.js';
+import { profile, saveProfile, TCS, goalFor } from '../lib/profile.js';
+import { lookPicker, PIECE_CREDITS } from '../lib/lookpicker.js';
 import { player, playerStats } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
 import { syncEnabled, currentUser, onAuth, signIn, signUp, signOut, resetPassword, inRecovery, updatePassword } from '../lib/sync.js';
@@ -23,22 +24,18 @@ export default function profilePage(app) {
           <div class="field"><label for="dname">Display name</label><input class="input" id="dname" value="${esc(p.displayName)}" placeholder="Optional"/></div>
         </div>
         <div class="card pad-lg stack lg">
-          <div class="card-h" style="margin:0"><h3>Your goal</h3>${tip('Used on the Stats page and the training plan to show how far you are.')}</div>
-          <div class="grid g2"><div class="field"><label for="grating">Target rating</label><input class="input" id="grating" type="number" min="400" max="3000" step="50" value="${p.goalRating}"/></div>
-            <div class="field"><label for="gdate">Target date</label><input class="input" id="gdate" type="date" value="${esc(p.goalDate)}"/></div></div>
-          <div class="field"><label>Time control</label>${seg('gtc', [{ value: 'rapid', label: 'Rapid', icon: 'rapid' }, { value: 'blitz', label: 'Blitz', icon: 'blitz' }, { value: 'rapid+blitz', label: 'Rapid and blitz' }, { value: 'bullet', label: 'Bullet', icon: 'bullet' }], p.goalTc, 'wide')}</div>
-          <div id="goalnow" class="small muted"></div>
+          <div class="card-h" style="margin:0"><h3>Your target ratings</h3>${tip('Used on Home, Stats and the training plan to show how far you are. Leave a field empty if you do not care about that time control.')}</div>
+          <div class="grid g3">${TCS.map(t => `<div class="field"><label for="g-${t}" class="row nw" style="gap:6px">${icon(t, 'sm')}${t[0].toUpperCase() + t.slice(1)}</label><input class="input" id="g-${t}" data-tc="${t}" type="number" min="400" max="3200" step="50" value="${p.goals ? (p.goals[t] || '') : goalFor(p, t)}"/><span class="hint" id="now-${t}"></span></div>`).join('')}</div>
+          <div class="field"><label for="gdate">Target date</label><input class="input" id="gdate" type="date" value="${esc(p.goalDate)}"/></div>
         </div>
         <div class="card pad-lg stack" id="acct"></div>
       </div>
       <div class="stack lg">
         <div class="card pad-lg stack lg">
-          <div class="card-h" style="margin:0"><h3>Board</h3><span class="xs muted">Applies to every board</span></div>
-          <div class="row nw" style="gap:var(--s4);align-items:flex-start"><div id="bprev" style="width:132px;flex-shrink:0"></div>
-            <div class="board-pick grow" id="bpick">${BOARDS.map((b, i) => `<button data-b="${i}" title="${esc(b[0])}"><span class="sw" style="background:${boardImage(b[1], b[2])} center/cover"></span>${esc(b[0])}</button>`).join('')}
-              <button data-b="-1" title="Your own colours"><span class="sw" id="cusw" style="display:grid;place-items:center;background:var(--surf2)">${icon('plus', 'sm')}</span>Custom</button></div></div>
-          <div class="row ${p.board === -1 ? '' : 'hidden'}" id="custom"><label class="row small muted">Light <input type="color" id="cl" value="${p.customLight || '#e8e8e8'}"/></label><label class="row small muted">Dark <input type="color" id="cd" value="${p.customDark || '#6a6a6a'}"/></label></div>
+          <div class="card-h" style="margin:0"><h3>Board look</h3><span class="xs muted">Applies to every board</span></div>
+          <div id="look" class="look-host"></div>
           <div class="stack">${sw('coords', 'Show coordinates (a-h, 1-8)', p.coords)}${sw('anim', 'Animate piece moves', p.animation)}</div>
+          <p class="xs faint">Piece designs from the lichess collection. ${esc(PIECE_CREDITS)}</p>
         </div>
         <div class="card pad-lg stack">
           <div class="card-h" style="margin:0"><h3>Training settings</h3></div>
@@ -62,7 +59,7 @@ export default function profilePage(app) {
     $('#psub', app).innerHTML = p.username ? `chess.com/${esc(p.username)}` : 'Connect your chess.com account below';
     $('#rmpic', app).classList.toggle('hidden', !p.avatar);
   }
-  head(); goalNow(); boardPrev(); account();
+  head(); goalNow(); lookPicker($('#look', app)); account();
 
   $('#uform', app).onsubmit = async e => {
     e.preventDefault();
@@ -87,32 +84,13 @@ export default function profilePage(app) {
     saveProfile({ avatar: c.toDataURL('image/jpeg', 0.85) }); head();
   };
   $('#rmpic', app).onclick = () => { saveProfile({ avatar: '' }); head(); };
-  $('#grating', app).onchange = e => { saveProfile({ goalRating: +e.target.value || 2000 }); goalNow(); };
+  $$('[data-tc]', app).forEach(inp => inp.onchange = () => { const goals = {}; $$('[data-tc]', app).forEach(x => { if (+x.value) goals[x.dataset.tc] = +x.value; }); saveProfile({ goals, goalRating: goals.rapid || goals.blitz || goals.bullet || 2000 }); goalNow(); });
   $('#gdate', app).onchange = e => saveProfile({ goalDate: e.target.value });
-  bindSegs(app, (k, v) => { if (k === 'gtc') { saveProfile({ goalTc: v }); goalNow(); } });
   async function goalNow() {
-    const el = $('#goalnow', app); p = profile();
-    if (!p.username) { el.textContent = ''; return; }
-    try {
-      const st = await playerStats(p.username);
-      const tcs = p.goalTc.split('+');
-      el.innerHTML = tcs.map(t => { const r = st['chess_' + t]?.last?.rating; return r ? `${t[0].toUpperCase() + t.slice(1)} now <b style="color:var(--text)">${r}</b>, ${p.goalRating - r > 0 ? `${p.goalRating - r} to go` : 'goal reached'}` : ''; }).filter(Boolean).join(' · ');
-    } catch { el.textContent = ''; }
+    p = profile(); if (!p.username) return;
+    try { const st = await playerStats(p.username); TCS.forEach(t => { const r = st['chess_' + t]?.last?.rating; const el = $('#now-' + t, app); if (el) el.innerHTML = r ? `Now ${r}` : 'No games yet'; }); } catch {}
   }
 
-  // board
-  function boardPrev() {
-    p = profile();
-    $$('#bpick button', app).forEach(b => b.classList.toggle('on', +b.dataset.b === p.board));
-    $('#bprev', app).innerHTML = `<div style="aspect-ratio:1;border-radius:6px;background:var(--board-img) center/cover"></div>`;
-    $('#custom', app).classList.toggle('hidden', p.board !== -1);
-  }
-  $$('#bpick button', app).forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.b;
-    if (i === -1) saveProfile({ board: -1, customLight: $('#cl', app).value, customDark: $('#cd', app).value }); else saveProfile({ board: i });
-    boardPrev();
-  }));
-  ['cl', 'cd'].forEach(id => $('#' + id, app).addEventListener('input', () => { saveProfile({ board: -1, customLight: $('#cl', app).value, customDark: $('#cd', app).value }); boardPrev(); }));
   $('#coords', app).onchange = e => saveProfile({ coords: e.target.checked });
   $('#anim', app).onchange = e => saveProfile({ animation: e.target.checked });
   $('#guess', app).onchange = e => store.set('guessFirst', e.target.checked);

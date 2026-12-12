@@ -2,7 +2,7 @@
 import { $, esc, html, icon } from '../ui.js';
 import { playerStats } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
-import { profile } from '../lib/profile.js';
+import { profile, goalFor } from '../lib/profile.js';
 
 const STAGES = [
   { id: 1, to: 1600, title: 'Up to 1600: stop hanging pieces', focus: 'Most games at this level are decided by a piece left loose or a simple tactic missed. Fix that first; nothing else moves your rating as much.',
@@ -73,9 +73,9 @@ export default function plan(app) {
     const low = Math.min(rapid || 9999, blitz || 9999);
     const stage = low < 1600 ? 1 : low < 1800 ? 2 : 3;
     store.set('planStage', stage); draw(stage);
-    const bar = (label, v) => v ? `<div class="meter"><div class="top"><span class="small muted">${label}</span><span class="small"><b style="font-size:15px">${v}</b> <span class="muted">/ ${p.goalRating}</span></span></div><div class="bar"><div style="width:${Math.max(0, Math.min(100, ((v - 800) / (p.goalRating - 800)) * 100))}%;background:var(--acc)"></div></div></div>` : '';
+    const bar = (label, v) => v ? `<div class="meter"><div class="top"><span class="small muted">${label}</span><span class="small"><b style="font-size:15px">${v}</b> <span class="muted">/ ${goalFor(p, label.toLowerCase())}</span></span></div><div class="bar"><div style="width:${Math.max(0, Math.min(100, ((v - 800) / (goalFor(p, label.toLowerCase()) - 800)) * 100))}%;background:var(--acc)"></div></div></div>` : '';
     const bullet = n('chess_bullet'), slow = n('chess_rapid') + n('chess_blitz');
     $('#me', app).innerHTML = `<div class="card stack"><div class="grid g2">${bar('Rapid', rapid)}${bar('Blitz', blitz)}</div>
-      ${bullet > slow * 2 ? `<div class="fb warn">${icon('info', 'sm')}<span><b>Biggest lever for you:</b> you have played ${bullet.toLocaleString()} bullet games against ${slow.toLocaleString()} rapid and blitz. Your pattern recognition is already good. What is missing for ${p.goalRating} rapid is the slow part: blunder-checking and calculating. Swap most bullet sessions for one 15+10 game you review afterwards.</span></div>` : ''}</div>`;
+      ${bullet > slow * 2 ? `<div class="fb warn">${icon('info', 'sm')}<span><b>Biggest lever for you:</b> you have played ${bullet.toLocaleString()} bullet games against ${slow.toLocaleString()} rapid and blitz. Your pattern recognition is already good. What is missing for ${goalFor(p, "rapid")} rapid is the slow part: blunder-checking and calculating. Swap most bullet sessions for one 15+10 game you review afterwards.</span></div>` : ''}</div>`;
   }).catch(e => { $('#me', app).innerHTML = `<div class="fb bad">${icon('info', 'sm')}${esc(e.message)}</div>`; });
 }

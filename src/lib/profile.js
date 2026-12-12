@@ -9,10 +9,22 @@ export const BOARDS = [
   ['Mint', '#e6f2ea', '#86b59a'], ['Dark wood', '#d8b58a', '#7a4b2a'], ['Paper', '#fbfaf6', '#cfc8b8'], ['Coral', '#f6e5d8', '#d48c6e'],
 ];
 
+// Piece designs from the lichess open-source collection (credits shown on the profile page).
+export const PIECES = [
+  ['cburnett', 'Classic', 'Colin M.L. Burnett, GPLv2+'], ['merida', 'Merida', 'Armando H. Marroquin, GPLv2+'], ['chessnut', 'Chessnut', 'Alexis Luengas, Apache 2.0'],
+  ['maestro', 'Maestro', 'sadsnake1, CC BY-NC-SA 4.0'], ['staunty', 'Staunty', 'sadsnake1, CC BY-NC-SA 4.0'], ['cardinal', 'Cardinal', 'sadsnake1, CC BY-NC-SA 4.0'],
+  ['fresca', 'Fresca', 'sadsnake1, CC BY-NC-SA 4.0'], ['icpieces', 'IC Pieces', 'sadsnake1, CC BY-NC-SA 4.0'], ['california', 'California', 'Jerry S., CC BY-NC-SA 4.0'],
+  ['companion', 'Companion', 'David L. Brown, freeware'], ['horsey', 'Horsey', 'cham and michael1241, CC BY-NC-SA 4.0'], ['pixel', 'Pixel', 'therealqtpi, AGPLv3+'],
+];
+// Highlight colour for the last move and the selected piece.
+export const HIGHLIGHTS = [['Yellow', '#f5d04c'], ['Blue', '#5b9bd5'], ['Green', '#6fbf73'], ['Teal', '#3fb6a8'], ['Purple', '#a77bd6'], ['Red', '#e0605a'], ['Orange', '#f0954a'], ['Grey', '#9aa3ae']];
+export const TCS = ['rapid', 'blitz', 'bullet'];
+
 const DEFAULTS = {
   username: '', displayName: '', avatar: '', chessAvatar: '',
   goalRating: 2000, goalTc: 'rapid+blitz', goalDate: '',
   board: 0, customLight: '', customDark: '', coords: true, animation: true, highlight: true,
+  pieces: 'cburnett', hl: 0, customHl: '', goals: null,
 };
 export const profile = () => ({ ...DEFAULTS, ...store.get('profile', {}), username: store.get('profile', {}).username ?? store.get('username', '') });
 export function saveProfile(patch) {
@@ -42,5 +54,19 @@ export function applyBoard() {
   s.setProperty('--board-img', boardImage(l, d));
   s.setProperty('--bl', l); s.setProperty('--bd', d);
   document.documentElement.classList.toggle('no-coords', !p.coords);
+  s.setProperty('--hl', hlColor(p));
+  let st = document.getElementById('piece-css');
+  if (!st) { st = document.createElement('style'); st.id = 'piece-css'; document.head.appendChild(st); }
+  const set = PIECES.some(x => x[0] === p.pieces) ? p.pieces : 'cburnett';
+  if (st.dataset.set !== set) { st.textContent = set === 'cburnett' ? '' : pieceCss(set); st.dataset.set = set; }
 }
-export const goalTcs = p => (p.goalTc || 'rapid+blitz').split('+');
+export const goalTcs = p => (p.goals ? TCS.filter(t => p.goals[t]) : (p.goalTc || 'rapid+blitz').split('+'));
+export const goalFor = (p, tc) => p.goals?.[tc] || p.goalRating || 2000;
+export const hlColor = (p = profile()) => (p.hl === -1 && p.customHl ? p.customHl : (HIGHLIGHTS[p.hl] || HIGHLIGHTS[0])[1]);
+const ROLE = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
+export const pieceUrl = (set, c, r) => `${import.meta.env.BASE_URL}pieces/${set}/${c}${r}.svg`;
+function pieceCss(set) {
+  let css = '';
+  for (const c of ['w', 'b']) for (const r of Object.keys(ROLE)) css += `.cg-wrap piece.${ROLE[r]}.${c === 'w' ? 'white' : 'black'}{background-image:url('${pieceUrl(set, c, r)}')}`;
+  return css;
+}

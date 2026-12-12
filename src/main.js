@@ -16,13 +16,14 @@ import stats from './pages/stats.js';
 import profilePage from './pages/profile.js';
 import { engine } from './lib/engine.js';
 import { applyBoard, profile } from './lib/profile.js';
-import { initSync } from './lib/sync.js';
+import { initSync, onAuth } from './lib/sync.js';
+import welcome, { isOnboarded } from './pages/welcome.js';
 
 const NAV = [
   ['games', 'Games', 'games'], ['puzzles', 'Puzzles', 'puzzles'], ['openings', 'Openings', 'openings'],
   ['learn', 'Lessons', 'lessons'], ['stats', 'Stats', 'stats'],
 ];
-const routes = { '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, stats, profile: profilePage };
+const routes = { welcome, '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, stats, profile: profilePage };
 const section = n => ({ game: 'games', analyse: 'games', '': 'home', board: 'home', train: 'home', lesson: 'learn', opening: 'openings', plan: 'learn' }[n] ?? n);
 
 function renderNav() {
@@ -44,9 +45,13 @@ const AUTH_RE = /(access_token|error_description)=/;
 const authReturn = AUTH_RE.test(location.hash);
 if (authReturn) { const h = location.hash; history.replaceState(null, '', location.pathname + h.slice(h.lastIndexOf('#', h.search(AUTH_RE)))); }
 
+let ready = false;
 function route() {
+  if (!ready) { $('#app').innerHTML = '<div class="loading" style="min-height:50vh;justify-content:center"><div class="spinner"></div></div>'; return; }
   const authing = AUTH_RE.test(location.hash);
-  const [path, query = ''] = authing ? ['profile'] : location.hash.replace(/^#\/?/, '').split('?');
+  let [path, query = ''] = authing ? ['profile'] : location.hash.replace(/^#\/?/, '').split('?');
+  // Everything is locked until onboarding is done: account, chess.com, board, goals, tour.
+  if (!isOnboarded() && path.split('/')[0] !== 'welcome') { path = 'welcome'; query = ''; history.replaceState(null, '', location.pathname + '#/welcome'); }
   const [name, ...rest] = path.split('/');
   const page = routes[name] || home;
   try { cleanup?.(); } catch {}
@@ -61,11 +66,17 @@ renderNav();
 window.addEventListener('profile', renderNav);
 window.addEventListener('hashchange', route);
 route();
-initSync().then(() => {
-  if (!authReturn) return;
-  const err = new URLSearchParams(location.hash.slice(1)).get('error_description');
-  if (location.hash !== '#/profile') location.hash = '#/profile';
-  if (err) setTimeout(() => toast(err.replace(/\+/g, ' ')), 300);
+// Wait for the login session (max 6 seconds, e.g. offline) before deciding which page to show.
+Promise.race([initSync().catch(() => {}), new Promise(r => setTimeout(r, 6000))]).then(() => {
+  ready = true;
+  if (authReturn) {
+    const err = new URLSearchParams(location.hash.slice(1)).get('error_description');
+    history.replaceState(null, '', location.pathname + (isOnboarded() ? '#/profile' : '#/welcome'));
+    if (err) setTimeout(() => toast(err.replace(/\+/g, ' ')), 300);
+  }
+  route();
+  // Signed out or session lost: back to onboarding (which then shows only the sign-in step).
+  onAuth(() => { if (!isOnboarded() && !location.hash.startsWith('#/welcome')) route(); });
 });
 
 // Hide the floating nav while scrolling down, bring it back when scrolling up or near the top.

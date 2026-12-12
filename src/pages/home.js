@@ -1,6 +1,6 @@
 // Home: everything at a glance. Today's plan, streak, ratings, last games, puzzles, openings, lessons.
 import { $, $$, esc, html, icon, tcIcon, fmtDate, plural, empty } from '../ui.js';
-import { profile } from '../lib/profile.js';
+import { profile, goalTcs, goalFor } from '../lib/profile.js';
 import { store } from '../lib/store.js';
 import { archives, monthGames, gameRow, playerStats } from '../lib/chesscom.js';
 import { rememberGame } from './games.js';
@@ -44,19 +44,19 @@ export default function home(app) {
         <div class="list">${plan.map(x => `<a href="${x.href}" class="plan-row ${x.ok ? 'ok' : ''}"><span class="chk">${x.ok ? icon('check', 'sm') : icon(x.ic, 'sm')}</span><span class="grow"><b>${esc(x.t)}</b><span class="xs muted" style="display:block">${esc(x.d)}</span>${x.prog != null && !x.ok ? `<div class="progress" style="margin-top:6px;height:4px"><div style="width:${x.prog * 100}%"></div></div>` : ''}</span>${icon('chevRight', 'sm')}</a>`).join('')}</div>
         <div><div class="label" style="margin-bottom:6px">Last 4 weeks</div><div class="cal">${lastDays(28).map(([k, n, d]) => `<i title="${fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}: ${n ? plural(n, 'exercise') : 'no training'}" class="l${n === 0 ? 0 : n < 5 ? 1 : n < 15 ? 2 : 3}"></i>`).join('')}</div></div>
       </div>
-      <div class="card stack" id="rat"><div class="card-h" style="margin:0"><h3>Ratings</h3><a class="small" href="#/stats">Stats</a></div><div id="ratb">${p.username ? '<div class="skel" style="height:90px"></div>' : empty('profile', 'Connect chess.com', 'Add your username to see your ratings and games.', '<a class="btn sm pri" href="#/profile">Go to profile</a>')}</div></div>
+      <div class="card stack home-rat" id="rat"><div class="card-h" style="margin:0"><h3>Ratings</h3><a class="small" href="#/stats">Stats</a></div><div id="ratb">${p.username ? '<div class="skel" style="height:90px"></div>' : empty('profile', 'Connect chess.com', 'Add your username to see your ratings and games.', '<a class="btn sm pri" href="#/profile">Go to profile</a>')}</div></div>
       <div class="card flush home-games"><div class="card-h" style="padding:var(--s4) var(--s4) 0"><h3>Last games</h3><a class="small" href="#/games">All games</a></div><div id="lg">${p.username ? '<div class="loading"><div class="spinner"></div>Loading</div>' : '<p class="small muted" style="padding:var(--s4)">Connect your chess.com account in your profile.</p>'}</div></div>
-      <a class="card stack lcard" href="#/puzzles"><div class="card-h" style="margin:0"><h3>Puzzles</h3>${icon('chevRight', 'sm')}</div>
+      <a class="card stack lcard home-pz" href="#/puzzles"><div class="card-h" style="margin:0"><h3>Puzzles</h3>${icon('chevRight', 'sm')}</div>
         <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted">Rating</div><b class="big">${Math.round(store.get('pzRating', 1500))}</b></div><div><div class="xs muted">Today</div><b class="big">${t.pz || 0}</b></div><div><div class="xs muted">Rush best</div><b class="big">${Math.max(0, ...Object.values(store.get('rushBest', {})), 0) || '-'}</b></div></div>
         <span class="xs muted">${pzDue ? `${plural(pzDue, 'position')} due in Review` : 'Rated puzzles, Puzzle Rush and Review'}</span></a>
-      <div class="card stack"><div class="card-h" style="margin:0"><h3>Your openings</h3><a class="small" href="#/openings">All openings</a></div>
+      <div class="card stack home-op"><div class="card-h" style="margin:0"><h3>Your openings</h3><a class="small" href="#/openings">All openings</a></div>
         ${(started.length ? started : OPENINGS.filter(o => ['italian', 'caro-kann', 'qgd'].includes(o.id))).slice(0, 3).map(o => { const tr = buildTree(o); const pos = drillPositions(tr.root, o.side); const s = opS[o.id] || {}; const k = pos.filter(n => (s[keyOf(n)]?.box || 0) >= 2).length;
-          return `<a class="op-row" href="#/opening/${o.id}"><div style="width:52px;flex-shrink:0;pointer-events:none">${miniBoard(commonPrefixFen(tr.lines), o.side)}</div><span class="grow"><b>${esc(o.name)}</b><div class="progress good" style="margin-top:6px;height:4px"><div style="width:${pos.length ? (k / pos.length) * 100 : 0}%"></div></div><span class="xs muted">${k}/${pos.length} positions known</span></span></a>`; }).join('')}
+          return `<a class="op-row" href="#/opening/${o.id}"><div class="op-mini">${miniBoard(commonPrefixFen(tr.lines), o.side)}</div><span class="grow"><b>${esc(o.name)}</b><div class="progress good" style="margin-top:6px;height:4px"><div style="width:${pos.length ? (k / pos.length) * 100 : 0}%"></div></div><span class="xs muted">${k}/${pos.length} positions known</span></span></a>`; }).join('')}
         ${started.length ? '' : '<span class="xs muted">Suggested first picks. Start one and it shows up here.</span>'}</div>
-      <div class="card stack"><div class="card-h" style="margin:0"><h3>Next lesson</h3><a class="small" href="#/learn">All lessons</a></div>
+      <div class="card stack home-lesson"><div class="card-h" style="margin:0"><h3>Next lesson</h3><a class="small" href="#/learn">All lessons</a></div>
         ${nextLesson ? `<a class="op-row" href="#/lesson/${nextLesson.id}"><span class="grow"><span class="tag">${esc(nextLesson.level)}</span> <b>${esc(nextLesson.title)}</b><span class="small muted" style="display:block;margin-top:4px">${esc(nextLesson.summary)}</span>${forTag ? `<span class="xs" style="display:block;margin-top:6px;color:var(--warn)">Picked because ${esc((TAGS[topTag]?.label || topTag).toLowerCase())} keeps costing you games.</span>` : ''}</span>${icon('chevRight', 'sm')}</a>` : '<p class="small muted">You finished every lesson.</p>'}
         <div class="row between xs muted"><span>Lessons done</span><span>${Object.keys(done).length}/${LESSONS.length}</span></div><div class="progress good" style="height:4px"><div style="width:${(Object.keys(done).length / LESSONS.length) * 100}%"></div></div></div>
-      <div class="card stack"><div class="card-h" style="margin:0"><h3>Tools</h3></div><div class="list">
+      <div class="card stack home-tools"><div class="card-h" style="margin:0"><h3>Tools</h3></div><div class="list">
         <a href="#/board">${icon('analyse', 'sm')}<span class="grow"><b>Analysis board</b><span class="xs muted" style="display:block">Set up any position, explore with Stockfish</span></span>${icon('chevRight', 'sm')}</a>
         <a href="#/train/endgames">${icon('target', 'sm')}<span class="grow"><b>Endgame trainer</b><span class="xs muted" style="display:block">Win (or hold) key endgames against Stockfish</span></span>${icon('chevRight', 'sm')}</a>
         <a href="#/train/coords">${icon('move', 'sm')}<span class="grow"><b>Board vision</b><span class="xs muted" style="display:block">Find squares fast, see the board without looking</span></span>${icon('chevRight', 'sm')}</a>
@@ -65,9 +65,9 @@ export default function home(app) {
   if (!p.username) return;
   playerStats(p.username).then(s => {
     if (!alive) return;
-    const goals = p.goalTc.split('+');
-    $('#ratb', app).innerHTML = `<div class="stack">${['rapid', 'blitz', 'bullet', 'daily'].filter(k => s['chess_' + k]).map(k => { const r = s['chess_' + k].last.rating; const g = goals.includes(k);
-      return `<div class="row nw between"><span class="row nw small muted" style="gap:8px">${tcIcon(k)}${cap(k)}</span><span class="row nw" style="gap:10px">${g ? `<span class="xs ${r >= p.goalRating ? 'good' : 'muted'}">${r >= p.goalRating ? 'Goal reached' : `${p.goalRating - r} to ${p.goalRating}`}</span>` : ''}<b style="font-size:18px">${r}</b></span></div>${g ? `<div class="progress" style="height:4px;margin-top:-4px"><div style="width:${Math.max(0, Math.min(100, ((r - 800) / (p.goalRating - 800)) * 100))}%"></div></div>` : ''}`; }).join('')}</div>`;
+    const goals = goalTcs(p);
+    $('#ratb', app).innerHTML = `<div class="stack">${['rapid', 'blitz', 'bullet', 'daily'].filter(k => s['chess_' + k]).map(k => { const r = s['chess_' + k].last.rating; const g = goals.includes(k); const G = goalFor(p, k);
+      return `<div class="row nw between"><span class="row nw small muted" style="gap:8px">${tcIcon(k)}${cap(k)}</span><span class="row nw" style="gap:10px">${g ? `<span class="xs ${r >= G ? 'good' : 'muted'}">${r >= G ? 'Goal reached' : `${G - r} to ${G}`}</span>` : ''}<b style="font-size:18px">${r}</b></span></div>${g ? `<div class="progress" style="height:4px;margin-top:-4px"><div style="width:${Math.max(0, Math.min(100, ((r - 800) / (G - 800)) * 100))}%"></div></div>` : ''}`; }).join('')}</div>`;
   }).catch(() => { if (alive) $('#ratb', app).innerHTML = '<p class="small muted">Could not reach chess.com.</p>'; });
   (async () => {
     try {

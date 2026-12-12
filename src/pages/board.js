@@ -1,7 +1,7 @@
 // Analysis board: any position, move freely, Stockfish shows its top lines and judges every move.
 // "Play vs Stockfish" lets you play a position out (used by the endgame trainer with a goal).
 import { Chess } from 'chess.js';
-import { $, $$, esc, html, icon, toast, badge, CLS } from '../ui.js';
+import { $, $$, esc, html, icon, toast, badge, CLS, scrollInto } from '../ui.js';
 import { createBoard, arrow, pvToSan } from '../lib/board.js';
 import { engine, winPct, fmtScore } from '../lib/engine.js';
 import { evalPosition, winFor } from '../lib/analysis.js';
@@ -81,7 +81,7 @@ export default function boardPage(app, _args, q = new URLSearchParams()) {
     board.set({ fen: cur.fen, lastMove: cur.from ? [cur.from, cur.to] : undefined, interactive: playing ? (turnOf(cur.fen) === youColor() ? youColor() === 'w' ? 'white' : 'black' : false) : true });
     evalBar(cur.ev); moves(); status();
     if (!playSide || over) lines(); else $('#lines', app).innerHTML = `<p class="small muted">${drill ? (drill.goal === 'win' ? 'Find the winning plan. Stockfish replies instantly.' : 'Stockfish attacks. Find the drawing setup.') : 'Playing against Stockfish. Turn it off to see the engine lines.'}</p>`;
-    const cm = $('.vm.cur', app); if (cm) cm.scrollIntoView({ block: 'nearest' });
+    const cm = $('.vm.cur', app); scrollInto($('#moves', app), cm);
   }
   async function onMove(mv, fenAfter, fromLine = false) {
     if (over) return;

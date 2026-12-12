@@ -11,6 +11,9 @@ const emit = () => listeners.forEach(f => f(session));
 export const currentUser = () => session?.user || null;
 export const inRecovery = () => recovery;
 const home = () => location.origin + location.pathname;
+let pullP = Promise.resolve();
+// Resolves when the latest pull of your saved progress has finished (after sign-in or page load).
+export const whenPulled = () => pullP;
 
 async function client() {
   if (!syncEnabled()) return null;
@@ -22,10 +25,12 @@ export async function initSync() {
   c.auth.onAuthStateChange((e, s) => {
     const was = session?.user?.id; session = s;
     if (e === 'PASSWORD_RECOVERY') recovery = true;
-    emit(); if (s && s.user.id !== was) pull();
+    if (s && s.user.id !== was) pullP = pull();
+    emit();
   });
-  const { data } = await c.auth.getSession(); session = data.session; emit();
-  if (session) pull();
+  const { data } = await c.auth.getSession(); session = data.session;
+  if (session) pullP = pull();
+  emit();
   onStoreSet(() => { if (session && !pulling) { clearTimeout(timer); timer = setTimeout(push, 2500); } });
   window.addEventListener('beforeunload', () => { if (timer) { clearTimeout(timer); push(); } });
 }
