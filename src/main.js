@@ -1,5 +1,5 @@
 import './styles.css';
-import { $, $$, icon, logo, esc, toast } from './ui.js';
+import { $, $$, icon, logo, esc, toast, confirmDialog, leave } from './ui.js';
 import games from './pages/games.js';
 import home from './pages/home.js';
 import { SITE_NAME, SITE_TAGLINE } from './config.js';
@@ -18,6 +18,7 @@ import { engine } from './lib/engine.js';
 import { applyBoard, profile } from './lib/profile.js';
 import { initSync, onAuth } from './lib/sync.js';
 import welcome, { isOnboarded } from './pages/welcome.js';
+import { startAutoReview } from './lib/autoreview.js';
 
 const NAV = [
   ['games', 'Games', 'games'], ['puzzles', 'Puzzles', 'puzzles'], ['openings', 'Openings', 'openings'],
@@ -30,7 +31,7 @@ function renderNav() {
   const p = profile();
   $('#nav').innerHTML = `<a class="brand" href="#/">${logo(28)}<span>${SITE_NAME}</span></a>
     <div class="links"><a href="#/" data-r="home" class="only-sm" title="Home">${icon('home')}<span>Home</span></a>${NAV.map(([r, label, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${label}</span></a>`).join('')}</div>
-    <a class="me" href="#/profile" data-r="profile" title="Profile">${p.avatar || p.chessAvatar ? `<img src="${esc(p.avatar || p.chessAvatar)}" alt=""/>` : icon('profile')}</a>`;
+    <a class="me" href="#/profile" data-r="profile" title="Profile"><span class="av">${p.avatar || p.chessAvatar ? `<img src="${esc(p.avatar || p.chessAvatar)}" alt=""/>` : icon('profile')}</span><span class="lbl">Profile</span></a>`;
   markNav();
 }
 function markNav() {
@@ -52,9 +53,11 @@ function route() {
   let [path, query = ''] = authing ? ['profile'] : location.hash.replace(/^#\/?/, '').split('?');
   // Everything is locked until onboarding is done: account, chess.com, board, goals, tour.
   if (!isOnboarded() && path.split('/')[0] !== 'welcome') { path = 'welcome'; query = ''; history.replaceState(null, '', location.pathname + '#/welcome'); }
+  if (isOnboarded()) startAutoReview();
   const [name, ...rest] = path.split('/');
   const page = routes[name] || home;
   try { cleanup?.(); } catch {}
+  leave.guard = null;
   engine.cancelAll();
   const app = $('#app'); app.innerHTML = ''; app.className = 'page-' + (section(name) || 'home');
   markNav();
@@ -64,7 +67,19 @@ function route() {
 applyBoard();
 renderNav();
 window.addEventListener('profile', renderNav);
-window.addEventListener('hashchange', route);
+// Leaving a page that is in the middle of something (Puzzle Rush) asks first.
+let curHash = location.hash, skipNext = false;
+window.addEventListener('hashchange', async () => {
+  if (skipNext) { skipNext = false; curHash = location.hash; return; }
+  const q = leave.guard?.();
+  if (q) {
+    const to = location.hash; skipNext = true; location.hash = curHash;
+    if (await confirmDialog(q.title, q.text)) { leave.guard = null; location.hash = to; }
+    return;
+  }
+  curHash = location.hash; route();
+});
+window.addEventListener('beforeunload', e => { if (leave.guard?.()) { e.preventDefault(); e.returnValue = ''; } });
 route();
 // Wait for the login session (max 6 seconds, e.g. offline) before deciding which page to show.
 Promise.race([initSync().catch(() => {}), new Promise(r => setTimeout(r, 6000))]).then(() => {
@@ -84,6 +99,7 @@ let lastY = 0;
 window.addEventListener('scroll', () => {
   const y = window.scrollY, wrap = document.querySelector('.nav-wrap');
   if (!wrap) return;
+  if (window.innerWidth <= 600) { wrap.classList.remove('away'); lastY = y; return; } // the bottom bar always stays
   if (y < 80 || y < lastY - 4) wrap.classList.remove('away');
   else if (y > lastY + 4) wrap.classList.add('away');
   lastY = y;

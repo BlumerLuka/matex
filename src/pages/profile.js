@@ -2,6 +2,7 @@
 import { $, $$, esc, html, icon, toast, seg, bindSegs, sw, tip } from '../ui.js';
 import { profile, saveProfile, TCS, goalFor } from '../lib/profile.js';
 import { lookPicker, PIECE_CREDITS } from '../lib/lookpicker.js';
+import { SOUND_SETS, play } from '../lib/sound.js';
 import { player, playerStats } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
 import { syncEnabled, currentUser, onAuth, signIn, signUp, signOut, resetPassword, inRecovery, updatePassword } from '../lib/sync.js';
@@ -24,7 +25,7 @@ export default function profilePage(app) {
           <div class="field"><label for="dname">Display name</label><input class="input" id="dname" value="${esc(p.displayName)}" placeholder="Optional"/></div>
         </div>
         <div class="card pad-lg stack lg">
-          <div class="card-h" style="margin:0"><h3>Your target ratings</h3>${tip('Used on Home, Stats and the training plan to show how far you are. Leave a field empty if you do not care about that time control.')}</div>
+          <div class="card-h" style="margin:0"><h3>Your target ratings</h3></div>
           <div class="grid g3">${TCS.map(t => `<div class="field"><label for="g-${t}" class="row nw" style="gap:6px">${icon(t, 'sm')}${t[0].toUpperCase() + t.slice(1)}</label><input class="input" id="g-${t}" data-tc="${t}" type="number" min="400" max="3200" step="50" value="${p.goals ? (p.goals[t] || '') : goalFor(p, t)}"/><span class="hint" id="now-${t}"></span></div>`).join('')}</div>
           <div class="field"><label for="gdate">Target date</label><input class="input" id="gdate" type="date" value="${esc(p.goalDate)}"/></div>
         </div>
@@ -36,6 +37,12 @@ export default function profilePage(app) {
           <div id="look" class="look-host"></div>
           <div class="stack">${sw('coords', 'Show coordinates (a-h, 1-8)', p.coords)}${sw('anim', 'Animate piece moves', p.animation)}</div>
           <p class="xs faint">Piece designs from the lichess collection. ${esc(PIECE_CREDITS)}</p>
+        </div>
+        <div class="card pad-lg stack lg">
+          <div class="card-h" style="margin:0"><h3>Sounds</h3><span class="xs muted">Click one to hear it</span></div>
+          <div class="sound-pick" id="spick">${SOUND_SETS.map(([id, n]) => `<button data-s="${id}" class="${(p.sound || 'standard') === id ? 'on' : ''}">${icon(id === 'off' ? 'x' : 'play', 'sm')}${esc(n)}</button>`).join('')}</div>
+          <div class="field"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05" value="${p.volume ?? 0.7}"/></div>
+          <p class="xs faint">Sound sets from lichess: Standard, Piano, Retro, Arcade and Futuristic by Enigmahack (AGPLv3+), Lisp by EdinburghCollective (CC BY-NC-SA 4.0).</p>
         </div>
         <div class="card pad-lg stack">
           <div class="card-h" style="margin:0"><h3>Training settings</h3></div>
@@ -93,6 +100,11 @@ export default function profilePage(app) {
 
   $('#coords', app).onchange = e => saveProfile({ coords: e.target.checked });
   $('#anim', app).onchange = e => saveProfile({ animation: e.target.checked });
+  $$('#spick button', app).forEach(b => b.onclick = () => {
+    saveProfile({ sound: b.dataset.s }); $$('#spick button', app).forEach(x => x.classList.toggle('on', x === b));
+    if (b.dataset.s !== 'off') { play('move'); setTimeout(() => play('capture'), 350); setTimeout(() => play('error'), 800); }
+  });
+  $('#vol', app).onchange = e => { saveProfile({ volume: +e.target.value }); play('move'); };
   $('#guess', app).onchange = e => store.set('guessFirst', e.target.checked);
   $('#auto', app).onchange = e => store.set('pzAuto', e.target.checked);
 

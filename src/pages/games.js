@@ -1,6 +1,7 @@
 // Games: your chess.com games in a chess.com-style list. Click a game to analyse it.
 import { $, $$, esc, html, icon, tcIcon, seg, bindSegs, empty, fmtDate, toast } from '../ui.js';
 import { archives, monthGames, gameRow, parseGameUrl } from '../lib/chesscom.js';
+import { reviewing } from '../lib/autoreview.js';
 import { store } from '../lib/store.js';
 import { username } from '../lib/profile.js';
 
@@ -12,7 +13,7 @@ const shortOpening = o => (o || '').replace(/-/g, ' ').replace(/\s+\d.*$/, '').r
 export default function games(app) {
   const user = username();
   let tc = store.get('gl:tc', 'all'), res = 'all', favOnly = false;
-  let rows = [], arcs = [], nextArc = -1, loadingMore = false, alive = true;
+  let rows = [], arcs = [], nextArc = -1, loadingMore = false, alive = true, listReady = false;
   html(app, `<div class="ph"><div><h1>Games</h1><p class="sub">Your chess.com games. Click a game to get the full analysis with explanations.</p></div>
       <div class="actions"><button class="btn" id="bylink">${icon('search', 'sm')}Analyse a link</button></div></div>
     <div class="card hidden" id="linkbox" style="margin-bottom:var(--s4)"><form class="row nw" id="linkform"><div class="input-wrap grow">${icon('search', 'sm')}<input class="input" id="link" placeholder="Paste a chess.com game link" autocomplete="off"/></div><button class="btn pri" type="submit">Analyse</button></form><div id="linkerr" class="small bad" style="margin-top:var(--s2)"></div></div>
@@ -52,6 +53,7 @@ export default function games(app) {
       if (!arcs.length) { $('#list', body).innerHTML = empty('games', 'No games yet', `chess.com has no games for ${esc(user)}.`); return; }
       nextArc = arcs.length - 1;
       await loadMonth(); if (rows.length < 20 && nextArc >= 0) await loadMonth();
+      listReady = true;
       render();
     } catch (e) {
       $('#list', body).innerHTML = `<div class="fb bad" style="margin:var(--s3)">${icon('info', 'sm')}<span>${esc(e.message)} <a href="#/profile">Check your username</a>.</span></div>`;
@@ -92,11 +94,13 @@ export default function games(app) {
     return `<tr data-id="${r.id}"><td class="tc" title="${esc(r.tc)}">${tcIcon(r.tc)}</td>
       <td><div class="pl">${pl(r.white, true, r.meW)}${pl(r.black, false, !r.meW)}</div></td>
       <td><span class="res ${r.res}">${resLabel}</span>${HOW[r.how] ? `<div class="xs muted" style="margin-top:3px">${HOW[r.how]}</div>` : ''}</td>
-      <td>${me != null ? `<div class="acc"><div class="me">${(+me).toFixed(1)}</div><div class="op">${op != null ? (+op).toFixed(1) : ''}</div></div>` : `<span class="btn sm">Review</span>`}</td>
+      <td>${reviewing.id === r.id ? '<span class="row nw xs muted" style="gap:6px"><span class="spinner sm"></span>Reviewing</span>' : me != null ? `${store.get('newReviews', []).includes(r.id) ? '<span class="tag acc-new">New</span>' : ''}<div class="acc"><div class="me">${(+me).toFixed(1)}</div><div class="op">${op != null ? (+op).toFixed(1) : ''}</div></div>` : `<span class="btn sm">Review</span>`}</td>
       <td class="hide-sm small muted ell" title="${esc(r.opening || '')}">${esc(shortOpening(r.opening))}</td>
       <td class="hide-sm mono muted r">${r.moves}</td>
       <td class="hide-sm muted nowrap r">${fmtDate(r.end, { day: 'numeric', month: 'short', ...(new Date(r.end).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}</td>
       <td class="r"><button class="star ${favs[r.id] ? 'on' : ''}" title="Favourite">${icon('star', 'sm')}</button></td></tr>`;
   }
-  return () => { alive = false; };
+  const onAuto = () => { if (alive && listReady) render(); };
+  window.addEventListener('autoreview', onAuto);
+  return () => { alive = false; window.removeEventListener('autoreview', onAuto); };
 }

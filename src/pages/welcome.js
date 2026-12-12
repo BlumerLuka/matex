@@ -23,6 +23,9 @@ export default function welcome(app) {
   if (isOnboarded()) { location.hash = '#/'; return; }
   document.body.classList.add('onb');
   let alive = true, signupSent = '';
+  // flow: null = choose sign in or create account; 'in' = sign in only (no steps); 'up' = the five steps in order.
+  // Session lost on a device that finished onboarding before: straight to sign in.
+  let flow = syncEnabled() && !currentUser() ? (store.get('onboarded') ? 'in' : null) : 'up';
   const done = i => [() => !syncEnabled() || !!currentUser(), () => !!profile().username, () => (store.get('onbStep', 0) > 2), () => !!profile().goals, () => !!store.get('onboarded')][i]();
   const firstOpen = () => { for (let i = 0; i < STEPS.length; i++) if (!done(i)) return i; return STEPS.length - 1; };
   let step = firstOpen();
@@ -33,12 +36,14 @@ export default function welcome(app) {
     <div class="card onb-card" id="body"></div>
   </div>`);
 
+  // The stepper only shows progress: steps cannot be clicked, so nothing can be skipped.
   function stepper() {
-    $('#stepper', app).innerHTML = STEPS.map((s, i) => {
-      const ok = done(i) && i !== step; const reach = i <= firstOpen() || done(i);
-      return `<li class="${i === step ? 'cur' : ''} ${ok ? 'ok' : ''} ${reach ? 'reach' : ''} ${i > 0 && done(i - 1) && (done(i) || i === step) ? 'line' : ''}" data-i="${i}"><span class="dot">${ok ? icon('check', 'sm') : i + 1}</span><span class="lbl">${s.label}</span></li>`;
+    const el = $('#stepper', app);
+    el.classList.toggle('hidden', flow !== 'up');
+    el.innerHTML = STEPS.map((s, i) => {
+      const ok = i < step;
+      return `<li class="${i === step ? 'cur' : ''} ${ok ? 'ok' : ''} ${i > 0 && i <= step ? 'line' : ''}"><span class="dot">${ok ? icon('check', 'sm') : i + 1}</span><span class="lbl">${s.label}</span></li>`;
     }).join('');
-    $$('#stepper li.reach', app).forEach(li => li.onclick = () => { const i = +li.dataset.i; if (i !== step) go(i); });
   }
   function go(i) { step = i; if (i > 2 && store.get('onbStep', 0) < i) store.set('onbStep', i); render(); window.scrollTo(0, 0); }
   const next = () => go(Math.min(STEPS.length - 1, step + 1));
@@ -60,21 +65,29 @@ export default function welcome(app) {
       $('#npf', b).onsubmit = async e => { e.preventDefault(); try { await updatePassword($('#np', b).value); toast('Password changed.'); render(); } catch (err) { $('#err', b).innerHTML = `<span class="bad">${esc(err.message)}</span>`; } };
       return;
     }
+    if (!u && !flow) {
+      b.innerHTML = `<h2>Welcome to ${esc(SITE_NAME)}</h2><p class="muted">Free chess training built on your own chess.com games.</p>
+        <div class="choice"><button class="choice-b" data-f="up">${icon('plus')}<b>Create an account</b><span class="small muted">New here. Takes about two minutes.</span></button>
+          <button class="choice-b" data-f="in">${icon('lock')}<b>Sign in</b><span class="small muted">You already have a ${esc(SITE_NAME)} account.</span></button></div>`;
+      $$('[data-f]', b).forEach(x => x.onclick = () => { flow = x.dataset.f; render(); });
+      return;
+    }
     if (u) {
       b.innerHTML = `<h2>You are signed in</h2><p class="muted">Signed in as <b style="color:var(--text)">${esc(u.email)}</b>. Your progress is saved to this account.</p>${nav()}`;
       bindNav(); return;
     }
-    let mode = store.get('onbMode', 'up'), prefill = '', notice = '';
+    let mode = flow, prefill = '', notice = '';
     const draw = () => {
       b.innerHTML = `<h2>${mode === 'up' ? `Create your ${esc(SITE_NAME)} account` : 'Welcome back'}</h2>
         <p class="muted">${mode === 'up' ? 'Free, and your progress follows you to every device.' : 'Sign in to continue where you left off.'}</p>
-        <div class="seg wide" style="margin:var(--s4) 0"><button data-m="up" class="${mode === 'up' ? 'on' : ''}">Create account</button><button data-m="in" class="${mode === 'in' ? 'on' : ''}">Sign in</button></div>
+        <div style="height:var(--s4)"></div>
         ${signupSent && mode === 'up' ? `<div class="fb ok">${icon('check', 'sm')}<span>We sent a confirmation link to <b>${esc(signupSent)}</b>. Click it and you come straight back here, signed in. No email? Check your spam folder.</span></div>` : `
         <form class="stack" id="af"><div class="field"><label for="em">Email</label><input class="input" id="em" type="email" autocomplete="email" value="${esc(prefill)}" required/></div>
           <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" minlength="8" required/>${mode === 'up' ? '<span class="hint">At least 8 characters.</span>' : ''}</div>
           <div id="err" class="small">${notice}</div>
           <div class="row between"><button class="btn pri" type="submit" id="go">${mode === 'up' ? 'Create account' : 'Sign in'}${icon('chevRight', 'sm')}</button>${mode === 'in' ? '<button type="button" class="btn ghost sm" id="forgot">Forgot password</button>' : ''}</div></form>`}`;
-      $$('[data-m]', b).forEach(x => x.onclick = () => { mode = x.dataset.m; store.set('onbMode', mode, { silent: true }); signupSent = ''; notice = ''; prefill = $('#em', b)?.value.trim() || prefill; draw(); });
+      b.insertAdjacentHTML('beforeend', `<div class="onb-nav"><button class="btn ghost" data-m="">${icon('chevLeft', 'sm')}Back</button><span class="small muted">${mode === 'up' ? 'Already have an account?' : 'New here?'} <button class="linkbtn" data-m="${mode === 'up' ? 'in' : 'up'}">${mode === 'up' ? 'Sign in' : 'Create an account'}</button></span></div>`);
+      $$('[data-m]', b).forEach(x => x.onclick = () => { mode = x.dataset.m || null; flow = mode; signupSent = ''; notice = ''; prefill = $('#em', b)?.value.trim() || prefill; if (!flow) return render(); stepper(); draw(); });
       $('#forgot', b)?.addEventListener('click', async () => { const em = $('#em', b).value.trim(); if (!em) return ($('#err', b).innerHTML = '<span class="bad">Enter your email first.</span>'); try { await resetPassword(em); $('#err', b).innerHTML = '<span class="good">Check your inbox for a reset link.</span>'; } catch (err) { $('#err', b).innerHTML = `<span class="bad">${esc(err.message)}</span>`; } });
       const f = $('#af', b);
       if (f) f.onsubmit = async e => {
@@ -86,7 +99,7 @@ export default function welcome(app) {
             const d = await signUp(em, pw);
             if (d.session) await afterSignIn();
             // Supabase answers a sign-up for an existing email without an error and without sending mail: switch to sign in.
-            else if (d.user && !(d.user.identities || []).length) { mode = 'in'; store.set('onbMode', mode, { silent: true }); prefill = em; notice = `<span class="bad">This email already has a ${esc(SITE_NAME)} account. Sign in with your password, or use Forgot password.</span>`; draw(); $('#pw', b)?.focus(); }
+            else if (d.user && !(d.user.identities || []).length) { mode = 'in'; flow = 'in'; stepper(); prefill = em; notice = `<span class="bad">This email already has a ${esc(SITE_NAME)} account. Sign in with your password, or use Forgot password.</span>`; draw(); $('#pw', b)?.focus(); }
             else { signupSent = em; draw(); }
           }
         } catch (err) { $('#err', b).innerHTML = `<span class="bad">${esc(friendly(err))}</span>`; $('#go', b).disabled = false; $('#go', b).innerHTML = `${mode === 'up' ? 'Create account' : 'Sign in'}`; }
@@ -99,7 +112,7 @@ export default function welcome(app) {
     await whenPulled();
     if (!alive) return;
     if (isOnboarded()) { location.hash = '#/'; return; }
-    go(firstOpen());
+    flow = 'up'; go(firstOpen());
   }
 
   // 2. chess.com

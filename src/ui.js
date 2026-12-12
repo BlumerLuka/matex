@@ -115,3 +115,18 @@ export function scrollInto(container, el) {
   if (r.top < c.top) container.scrollTop -= c.top - r.top + 8;
   else if (r.bottom > c.bottom) container.scrollTop += r.bottom - c.bottom + 8;
 }
+
+// A small "are you sure" dialog. Resolves true when the user confirms.
+export function confirmDialog(title, text, ok = 'Leave', cancel = 'Stay') {
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'modal-back';
+    d.innerHTML = `<div class="modal card" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><p class="small muted">${esc(text)}</p><div class="row" style="justify-content:flex-end;margin-top:var(--s4)"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn pri" data-a="1">${esc(ok)}</button></div></div>`;
+    const close = v => { d.remove(); document.removeEventListener('keydown', key); res(v); };
+    const key = e => { if (e.key === 'Escape') close(false); };
+    d.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) close(b.dataset.a === '1'); else if (e.target === d) close(false); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(d); d.querySelector('[data-a="0"]').focus();
+  });
+}
+// Pages can block leaving (e.g. a running Puzzle Rush): set a function that returns a question, or null.
+export const leave = { guard: null };

@@ -1,8 +1,10 @@
 // Game analysis page: context, accuracy, move explanation, moves. Then structured takeaways.
 import { $, $$, esc, html, toast, CLS, badge, icon, tcIcon, tip, empty, scrollInto, fmtDate, plural } from '../ui.js';
-import { createBoard, arrow, uciToSan } from '../lib/board.js';
+import { createBoard, arrow, uciToSan, pvToSan, sanLine } from '../lib/board.js';
 import { winPct, fmtScore } from '../lib/engine.js';
-import { describeMove, describeBody, TAGS } from '../lib/explain.js';
+import { describeMove, describeBody, opponentThreat, TAGS } from '../lib/explain.js';
+import { play } from '../lib/sound.js';
+import { markSeen } from '../lib/autoreview.js';
 import { makeNode, playFrom, analyseNode, replySan, lineHtml, findNode, label as vLabel } from '../lib/vtree.js';
 import { findGame } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
@@ -32,6 +34,7 @@ export default function gamePage(app, [id]) {
       } catch (e) { return html($('#g', app), `<div class="fb bad">${icon('info', 'sm')}${esc(e.message)}</div>`); }
     }
     if (!alive) return;
+    markSeen(id);
     try { await run({ ...g, id, user }); } catch (e) { if (e.message !== 'cancelled') { console.error(e); html($('#g', app), `<div class="fb bad">${icon('info', 'sm')}Could not analyse this game: ${esc(e.message)}</div>`); } }
   }
 
@@ -56,7 +59,7 @@ export default function gamePage(app, [id]) {
           <div class="player" id="ptop"></div>
           <div class="board-row"><div class="evalbar" id="ebar"><div class="w" style="height:50%"></div><span></span></div><div id="board" style="flex:1"></div></div>
           <div class="player" id="pbot"></div>
-          <div class="ctrls"><button class="btn" data-nav="first" title="Start">${icon('first')}</button><button class="btn" data-nav="prev" title="Previous (left arrow)">${icon('chevLeft')}</button><button class="btn" data-nav="next" title="Next (right arrow)">${icon('chevRight')}</button><button class="btn" data-nav="last" title="End">${icon('last')}</button><button class="btn" id="flip" title="Flip board">${icon('flip')}</button><button class="btn" id="showbest" title="Show the best move">${icon('bulb')}</button></div>
+          <div class="ctrls"><button class="btn" data-nav="first" title="Start">${icon('first')}</button><button class="btn" data-nav="prev" title="Previous (left arrow)">${icon('chevLeft')}</button><button class="btn" data-nav="next" title="Next (right arrow)">${icon('chevRight')}</button><button class="btn" data-nav="last" title="End">${icon('last')}</button><button class="btn" id="flip" title="Flip board (f)">${icon('flip')}</button><button class="btn" id="showbest" title="Show the best next move (b)">${icon('bulb')}</button><button class="btn" id="threat" title="Show the threat: what the other side wants to do next (t)">${icon('target')}</button><a class="btn" id="playout" title="Play this position out against Stockfish">${icon('play')}</a></div>
           <svg class="graph" id="graph" viewBox="0 0 1000 100" preserveAspectRatio="none"></svg>
         </div>
         <div class="side">
@@ -67,7 +70,8 @@ export default function gamePage(app, [id]) {
       </div>
       <div id="after"></div>`);
 
-    let cur = 0, showBest = false, mode = 'review', done = false;
+    let cur = 0, showBest = false, showThreat = false, mode = 'review', done = false;
+    const seenMoments = new Set();
     let retryQ = [], retryI = 0, rs = null;
     const vroots = {}; let vn = null; // explored variations: vroots[k] holds alternatives to the move played from position k
     const vroot = k => (vroots[k] ||= makeNode(fens[k]));
@@ -94,8 +98,12 @@ export default function gamePage(app, [id]) {
       const p = plies[cur - 1];
       const shapes = [];
       if (showBest && mode !== 'guess' && evals[cur]?.lines?.[0]?.pv?.[0]) shapes.push(arrow(evals[cur].lines[0].pv[0], 'blue'));
-      if (p?.cls && mode === 'review' && ['inaccuracy', ...BAD].includes(p.cls) && evals[cur - 1]?.lines?.[0]) shapes.push(arrow(p.explanation?.better?.uci || evals[cur - 1].lines[0].pv[0], 'green'));
+      // The best move instead of the one played, on every move where it differs.
+      const bestPrev = evals[cur - 1]?.lines?.[0]?.pv?.[0];
+      if (p && mode === 'review' && !p.book && bestPrev && bestPrev !== p.uci) shapes.push(arrow(p.explanation?.better?.uci || bestPrev, 'green'));
+      if (showThreat && mode !== 'guess') { const th = opponentThreat(fens[cur], fens[cur].split(' ')[1]); if (th) shapes.push(arrow(th.uci, 'red')); }
       board.set({ fen: fens[cur], lastMove: p ? [p.from, p.to] : undefined, shapes, interactive: mode === 'review' });
+      $('#playout', root).href = `#/board?fen=${encodeURIComponent(fens[cur])}&play=${fens[cur].split(' ')[1]}&title=${encodeURIComponent('From your game, move ' + Math.max(1, Math.ceil(cur / 2)))}`;
       players(); evalBar(); graph();
       $$('.mv', root).forEach(el => el.classList.toggle('cur', +el.dataset.i === cur - 1)); $$('.vm', root).forEach(el => el.classList.remove('cur'));
       scrollInto($('#moves', root), $(`.mv[data-i="${cur - 1}"]`, root));
@@ -133,6 +141,7 @@ export default function gamePage(app, [id]) {
     $$('[data-nav]', root).forEach(b => b.addEventListener('click', () => nav(b.dataset.nav)));
     $('#flip', root).addEventListener('click', () => { board.flip(); render(); });
     $('#showbest', root).addEventListener('click', e => { showBest = !showBest; e.currentTarget.classList.toggle('on', showBest); render(); });
+    $('#threat', root).addEventListener('click', e => { showThreat = !showThreat; e.currentTarget.classList.toggle('on', showThreat); render(); });
     function nav(d) {
       if (mode === 'retry') return;
       if (vn) {
@@ -148,6 +157,9 @@ export default function gamePage(app, [id]) {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       const map = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', Home: 'first', End: 'last' };
       if (map[e.key]) { e.preventDefault(); nav(map[e.key]); }
+      else if (e.key === 'f') $('#flip', root).click();
+      else if (e.key === 't') $('#threat', root).click();
+      else if (e.key === 'b') $('#showbest', root).click();
     };
     document.addEventListener('keydown', onKey); offs.push(() => document.removeEventListener('keydown', onKey));
     moveList(); render();
@@ -163,7 +175,7 @@ export default function gamePage(app, [id]) {
       const shown = ['brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'miss', 'blunder'];
       el.innerHTML = `<div class="row between" style="gap:var(--s3) var(--s4);flex-wrap:wrap">
           <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted">You</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em">${done && aMe != null ? aMe.toFixed(1) : '<span class="faint">--</span>'}</div>${grLine(gMe, elo(userColor))}</div>
-          <div><div class="xs muted">Opponent</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em;color:var(--muted)">${done && aOp != null ? aOp.toFixed(1) : '<span class="faint">--</span>'}</div>${grLine(gOp, elo(opp(userColor)))}</div>${done && gMe ? `<div style="align-self:center">${tip('Accuracy: how close your moves were to Stockfish, 0 to 100. Played like: the rating you played at in this game, estimated from your accuracy compared with what is typical at your rating. One game says little; look at the average over many games.')}</div>` : ''}</div>
+          <div><div class="xs muted">Opponent</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em;color:var(--muted)">${done && aOp != null ? aOp.toFixed(1) : '<span class="faint">--</span>'}</div>${grLine(gOp, elo(opp(userColor)))}</div></div>
           <div class="row nw" style="gap:10px">${shown.filter(c => !done || cnt(c) || ['best', 'mistake', 'blunder'].includes(c)).map(c => `<span class="row nw" style="gap:4px" title="${CLS[c].label}">${badge(c)}<b class="small">${done || evals[fens.length - 1] ? cnt(c) : ''}</b></span>`).join('')}</div></div>
         ${done ? '' : `<div style="margin-top:var(--s3)"><div class="row between xs muted" style="margin-bottom:6px"><span>${phase === 'deep' ? `Explaining your mistakes (${k + 1} of ${total})` : `Stockfish is checking move ${Math.ceil(k / 2)} of ${Math.ceil(plies.length / 2)}`}</span><span>${Math.round(prog(k, total, phase) * 100)}%</span></div><div class="progress"><div style="width:${prog(k, total, phase) * 100}%"></div></div></div>`}`;
     }
@@ -184,7 +196,12 @@ export default function gamePage(app, [id]) {
         return;
       }
       const p = plies[cur - 1];
-      if (!p) { el.style.setProperty('--c', 'var(--line2)'); el.innerHTML = `<div class="head">${icon('info')}<h3>Move explanations</h3></div><p class="small muted">Press the right arrow to step through the game, or click a move or the graph. Every move gets a verdict here, and your mistakes get a plain explanation with a better move.</p>`; return; }
+      if (!p) {
+        el.style.setProperty('--c', 'var(--line2)');
+        const b0 = evals[0]?.lines?.[0];
+        el.innerHTML = `<div class="head">${icon('play')}<h3>Start of the game</h3></div><p class="small muted">Step through with the arrow keys or the buttons below the board. Every move gets a verdict, the best move as a green arrow, and why it is best.</p>${b0?.pv?.[0] ? `<p class="small" style="margin-top:var(--s2)">Engine's first choice: <b>${esc(uciToSan(fens[0], b0.pv[0]))}</b></p>` : ''}`;
+        return;
+      }
       const c = CLS[p.cls]; const ev = evals[cur]?.lines?.[0];
       el.style.setProperty('--c', c?.color || 'var(--line2)');
       const mineMove = p.color === userColor;
@@ -201,16 +218,27 @@ export default function gamePage(app, [id]) {
         if (links.length) s += `<div class="row" style="margin-top:var(--s3)">${links.map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.label)}</a>`).join('')}</div>`;
       } else if (p.book) s += `<p class="small">A known opening move${p.opening ? `: ${esc(p.opening)}` : ''}.</p>`;
       else if (['best', 'excellent', 'good', 'great', 'brilliant'].includes(p.cls)) {
-        s += `<p class="small">${p.cls === 'brilliant' ? 'A strong sacrifice, and the only good move.' : p.cls === 'great' ? 'The only good move here. Well found.' : p.cls === 'best' ? 'The strongest move in the position.' : 'A solid move. Nothing was clearly better.'} ${esc(safeBody(p.fenBefore, p.uci))}</p>`;
+        s += `<p class="small">${p.cls === 'brilliant' ? 'A strong sacrifice, and the only good move.' : p.cls === 'great' ? 'The only good move here. Well found.' : p.cls === 'best' ? '' : 'A good move, but not the best one.'} ${p.cls === 'best' ? '' : `${esc(p.san)}: ${esc(safeBody(p.fenBefore, p.uci).toLowerCase())}`}</p>${bestBox(p)}`;
       } else if (p.cls && !mineMove) {
-        const best = evals[cur - 1]?.lines?.[0];
-        s += `<p class="small">Your opponent's move.${best?.pv?.[0] ? ` Best was <b>${esc(uciToSan(p.fenBefore, best.pv[0]))}</b>.` : ''}</p>`;
+        s += `<p class="small">Your opponent's move.</p>${bestBox(p)}`;
         const nb = evals[cur]?.lines?.[0];
         if (BAD.includes(p.cls) && nb?.pv?.[0]) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Your chance</div><b>${esc(uciToSan(p.fenAfter, nb.pv[0]))}</b> <span class="small">${esc(safeBody(p.fenAfter, nb.pv[0]))}</span></div></div>`;
-      } else if (p.cls === 'inaccuracy' && !x) s += `<p class="small muted">Explaining this move…</p>`;
+      } else if (p.cls === 'inaccuracy' && !x) s += `${bestBox(p)}<p class="small muted" style="margin-top:var(--s2)">Explaining this move…</p>`;
       else if (!p.cls) s += `<p class="small muted">Stockfish has not reached this move yet.</p>`;
-      s += `<p class="xs faint" style="margin-top:var(--s3)">Tip: move the pieces on the board to try your own ideas. Stockfish checks every move.</p>`;
       el.innerHTML = s;
+    }
+    // The best move in the position before p, why it is best, and how it compares with the alternatives.
+    function bestBox(p) {
+      const e = evals[p.i]; const b = e?.lines?.[0]; if (!b?.pv?.[0]) return '';
+      const uci = b.pv[0], me = p.color, found = uci === p.uci;
+      const san = uciToSan(p.fenBefore, uci);
+      let why = safeBody(p.fenBefore, uci);
+      if (b.mate && (b.mate > 0) === (me === 'w')) why = `It forces checkmate in ${Math.abs(b.mate)}. ` + why;
+      const s2 = e.lines[1]; let cmp = '';
+      if (s2?.pv?.[0]) { const d = winFor(b, me) - winFor(s2, me); const n2 = uciToSan(p.fenBefore, s2.pv[0]); cmp = d >= 8 ? `Clearly stronger than the next option, ${n2}.` : d >= 3 ? `A little better than ${n2}.` : `${n2} was about as good.`; }
+      const lost = !found && p.loss >= 1 ? ` ${p.san} gave away ${Math.round(p.loss)}% winning chance compared with this.` : '';
+      const line = sanLine(p.fenBefore, pvToSan(p.fenBefore, b.pv, 6));
+      return `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">${found ? 'Best move, and it was played' : 'Best move'}</div><b>${esc(san)}</b> <span class="small">${esc(why)}</span>${cmp || lost ? `<div class="small" style="margin-top:4px">${esc(cmp)}${esc(lost)}</div>` : ''}<div class="xs muted mono" style="margin-top:4px">Line: ${esc(line)}</div></div></div>`;
     }
     const mistakeCount = t => mine().filter(q => q.explanation?.tags?.includes(t)).length;
     const safeBody = (f, u) => { try { return describeBody(f, u); } catch { return ''; } };
@@ -234,7 +262,7 @@ export default function gamePage(app, [id]) {
     const sum = saveSummary(G, { id: game.id, url: game.url, timeClass: game.tc, endTime: game.end });
     takeaways(sum);
     const firstBig = mine().find(p => BAD.includes(p.cls));
-    if (store.get('guessFirst', false)) startGuess(); else { cur = firstBig ? firstBig.i + 1 : cur; render(); }
+    if (store.get('guessFirst', false)) startGuess(); else render();
 
     // ── Takeaways
     function takeaways(sum) {
@@ -250,6 +278,7 @@ export default function gamePage(app, [id]) {
       const ph = sum.phase;
       const meter = (label, v) => `<div class="meter"><div class="top"><span class="small muted">${label}</span><b>${v == null ? '<span class="faint" style="font-size:16px">no moves</span>' : v.toFixed(0)}</b></div><div class="bar"><div style="width:${v ?? 0}%;background:${v == null ? 'transparent' : v >= 85 ? 'var(--good)' : v >= 70 ? 'var(--acc)' : v >= 55 ? 'var(--warn)' : 'var(--bad)'}"></div></div></div>`;
       html($('#after', root), `
+        <div class="card learn" id="learn"></div>
         <div class="sec-title"><h2>Takeaways</h2><span class="muted">What to remember from this game</span></div>
         <div class="grid g3">
           <div class="card stack"><div class="card-h" style="margin:0"><h3>Turning point</h3>${firstBig ? badge(firstBig.cls) : ''}</div>
@@ -260,25 +289,51 @@ export default function gamePage(app, [id]) {
         </div>
         ${top.length ? `<div class="card" style="margin-top:var(--s3)"><div class="card-h"><h3>What cost you the most</h3><span class="xs muted">From the explanations above</span></div>
           <div class="stack">${top.map(([t]) => `<div class="row nw between" style="align-items:flex-start;gap:var(--s4);padding:var(--s2) 0;border-top:1px solid var(--line)"><div class="grow"><div class="row nw"><span class="tag warn">${esc(TAGS[t]?.label || t)}</span><span class="xs muted">${plural(m.filter(p => p.explanation?.tags.includes(t)).length, 'move')}</span></div><p class="small" style="margin-top:6px">${esc(TAGS[t]?.tip || '')}</p></div><div class="row nw">${lessonsFor([t]).map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.short || l.label)}</a>`).join('')}</div></div>`).join('')}</div></div>` : ''}
-        <div class="grid g2" style="margin-top:var(--s3)">
-          <div class="card stack"><div class="card-h" style="margin:0"><h3>Practise your mistakes</h3></div><p class="small">Replay the positions where you went wrong and find a better move yourself. ${errs.length ? `${plural(errs.length, 'position')} from this game.` : ''} They are also saved in Puzzles, under My mistakes.</p>
-            <div class="row" style="margin-top:auto"><button class="btn pri" id="retry" ${errs.length ? '' : 'disabled'}>${icon('target', 'sm')}Start</button><button class="btn" id="guess">${icon('eye', 'sm')}Find the turning point</button>${tip('The engine verdicts are hidden. You step through the game and click the move where you think it went wrong, then see how close you were. Spotting your own mistakes is how reviewing makes you better.')}</div></div>
-          <div class="card stack"><div class="card-h" style="margin:0"><h3>Why did this game go this way?</h3>${tip('Your own verdict. It is saved with the game and shown on the Stats page, so you can see what keeps happening.')}</div>
-            <div class="row" id="reasons">${REASONS.map(r => `<button class="chip ${saved?.reasons?.includes(r) ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>
-        </div>`);
+        `);
       $$('[data-jump]', root).forEach(a => a.addEventListener('click', () => { cur = +a.dataset.jump; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
-      $('#retry', root).onclick = () => { startRetry(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-      $('#guess', root).onclick = () => { startGuess(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-      $$('#reasons .chip', root).forEach(b => b.addEventListener('click', () => {
+      drawLearn();
+    }
+
+    // ── Learn from this game: four steps, saved per game
+    function keyMoments() { return mine().filter(p => p.loss >= 8 && !p.book).sort((a, b) => b.loss - a.loss).slice(0, 3).sort((a, b) => a.i - b.i); }
+    function learnState() { return store.get('analysed', {})[game.id]?.learn || {}; }
+    function learnDone(step) {
+      if (learnState()[step]) return;
+      store.update('analysed', {}, all => { const g = all[game.id] || {}; g.learn = { ...(g.learn || {}), [step]: Date.now() }; all[game.id] = g; return all; });
+      drawLearn();
+    }
+    function drawLearn() {
+      const el = $('#learn', root); if (!el) return;
+      const L = learnState(), km = keyMoments(), errs = mine().filter(p => BAD.includes(p.cls));
+      const reasons = store.get('analysed', {})[game.id]?.reasons || [];
+      if (!km.length) L.moments = L.moments || 1;
+      if (!errs.length) L.fix = L.fix || 1;
+      const steps = [
+        ['spot', 'Spot it yourself', 'Before trusting the engine, step through the game and pick the move where you think it went wrong.', `<button class="btn sm pri" data-l="guess">${icon('eye', 'sm')}Find the turning point</button>`],
+        ['moments', 'Go through the key moments', km.length ? 'The moves that cost you the most. Open each one and read why the green arrow was better.' : 'No big swings in this game.', km.map(p => `<button class="chip ${seenMoments.has(p.i) ? 'on' : ''}" data-k="${p.i + 1}">${Math.ceil((p.i + 1) / 2)}. ${esc(p.san)} <span class="bad">-${Math.round(p.loss)}%</span></button>`).join('')],
+        ['fix', 'Find the better move', errs.length ? `Replay your ${plural(errs.length, 'mistake')} and find a better move yourself. They come back in Puzzles, Review, until you know them.` : 'No mistakes to replay.', errs.length ? `<button class="btn sm pri" data-l="retry">${icon('target', 'sm')}Start</button>` : ''],
+        ['why', 'Name the reason', 'Why did it go wrong? Stats shows what keeps coming back.', REASONS.map(r => `<button class="chip ${reasons.includes(r) ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('')],
+      ];
+      const n = steps.filter(([k]) => L[k]).length;
+      el.innerHTML = `<div class="card-h" style="margin:0 0 var(--s3)"><h3>Learn from this game</h3><span class="tag ${n === 4 ? 'good' : ''}">${n === 4 ? icon('check', 'sm') + 'Done' : `${n} of 4`}</span></div>
+        <ol class="lsteps">${steps.map(([k, t, d, act], i) => `<li class="${L[k] ? 'ok' : ''}"><span class="dot">${L[k] ? icon('check', 'sm') : i + 1}</span><div class="grow"><b>${t}</b><p class="small muted">${d}</p>${act ? `<div class="row" style="margin-top:var(--s2)">${act}</div>` : ''}</div></li>`).join('')}</ol>`;
+      $('[data-l="guess"]', el)?.addEventListener('click', () => { startGuess(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      $('[data-l="retry"]', el)?.addEventListener('click', () => { startRetry(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      $$('[data-k]', el).forEach(b => b.addEventListener('click', () => {
+        const k = +b.dataset.k; seenMoments.add(k - 1); vn = null; cur = k; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (km.every(p => seenMoments.has(p.i))) learnDone('moments'); else drawLearn();
+      }));
+      $$('[data-r]', el).forEach(b => b.addEventListener('click', () => {
         b.classList.toggle('on');
-        store.update('analysed', {}, all => { const g = all[game.id] || {}; g.reasons = $$('#reasons .chip.on', root).map(x => x.dataset.r); all[game.id] = g; return all; });
+        store.update('analysed', {}, all => { const g = all[game.id] || {}; g.reasons = $$('[data-r].on', el).map(x => x.dataset.r); all[game.id] = g; return all; });
+        if ($$('[data-r].on', el).length) learnDone('why');
       }));
     }
 
     // ── Guess mode
     function startGuess() { mode = 'guess'; cur = 0; moveList(); render(); }
     function revealGuess(i) {
-      mode = 'review'; moveList();
+      mode = 'review'; moveList(); if (i !== null) learnDone('spot');
       const fb = mine().find(p => BAD.includes(p.cls));
       if (i !== null && fb) { const d = Math.abs(i - fb.i); toast(d === 0 ? 'Spot on. That was the first big mistake.' : d <= 4 ? `Close. The first big mistake was ${plural(Math.ceil(d / 2), 'move')} away.` : `Not quite. The first big mistake was move ${Math.ceil((fb.i + 1) / 2)}.`, 4000); }
       else if (i !== null) toast('The engine found no big mistakes in this game.');
@@ -357,15 +412,15 @@ export default function gamePage(app, [id]) {
       const fb = $('#rfb', root);
       const reset = () => setTimeout(() => { if (mode === 'retry' && !rs.solved) board.set({ fen: p.fenBefore, interactive: me === 'w' ? 'white' : 'black' }); }, 900);
       let good = d.find(l => l.pv[0] === uci && top - winFor(l, me) <= 5);
-      if (!good && uci === p.uci) { fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>That is the move you played in the game. Try something else.</span></div>`; return reset(); }
+      if (!good && uci === p.uci) { play('error'); fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>That is the move you played in the game. Try something else.</span></div>`; return reset(); }
       if (!good) {
         fb.innerHTML = `<div class="fb"><div class="spinner"></div><span>Checking your move</span></div>`;
         const r = await evalPosition(fenAfter, { depth: 14, multipv: 1, movetime: 2000 });
         const w = r.terminal === 'mate' ? 100 : winFor(r.lines[0], me);
         if (top - w <= 6) good = true;
-        else { const ans = r.lines[0]?.pv?.[0]; fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>Not quite.${ans ? ` Your opponent would answer <b>${esc(uciToSan(fenAfter, ans))}</b>.` : ''} Try again.</span></div>`; return reset(); }
+        else { play('error'); const ans = r.lines[0]?.pv?.[0]; fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>Not quite.${ans ? ` Your opponent would answer <b>${esc(uciToSan(fenAfter, ans))}</b>.` : ''} Try again.</span></div>`; return reset(); }
       }
-      rs.solved = true;
+      rs.solved = true; play('correct'); learnDone('fix');
       fb.innerHTML = `<div class="fb ok">${icon('check', 'sm')}<span>${uci === d[0].pv[0] ? 'Best move.' : 'Good move, that works.'} ${esc(safeBody(p.fenBefore, uci))}</span></div>`;
       setNext();
     }

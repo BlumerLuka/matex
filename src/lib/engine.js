@@ -2,7 +2,7 @@
 // Scores are converted to White's point of view: { cp } or { mate } (positive = good for White).
 const ENGINE_URL = `${import.meta.env.BASE_URL}engine/stockfish-17.1-lite-single-03e3232.js`;
 
-class Engine {
+export class Engine {
   constructor() { this.queue = []; this.busy = false; this.worker = null; this.ready = null; }
   start() {
     if (this.ready) return this.ready;

@@ -24,7 +24,7 @@ const DEFAULTS = {
   username: '', displayName: '', avatar: '', chessAvatar: '',
   goalRating: 2000, goalTc: 'rapid+blitz', goalDate: '',
   board: 0, customLight: '', customDark: '', coords: true, animation: true, highlight: true,
-  pieces: 'cburnett', hl: 0, customHl: '', goals: null,
+  pieces: 'cburnett', hl: 0, customHl: '', goals: null, sound: 'standard', volume: 0.7,
 };
 export const profile = () => ({ ...DEFAULTS, ...store.get('profile', {}), username: store.get('profile', {}).username ?? store.get('username', '') });
 export function saveProfile(patch) {

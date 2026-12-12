@@ -1,7 +1,8 @@
 // Puzzles: three clear modes. Rated (endless, your rating moves), Rush (score as many as you can),
 // Review (your own game mistakes and failed puzzles, on a spaced schedule). The panel never changes size.
 import { Chess } from 'chess.js';
-import { $, $$, esc, html, icon, seg, bindSegs, dropdown, bindDropdowns, empty, plural, tip } from '../ui.js';
+import { $, $$, esc, html, icon, seg, bindSegs, dropdown, bindDropdowns, empty, plural, tip, confirmDialog, leave } from '../ui.js';
+import { play } from '../lib/sound.js';
 import { createBoard, arrow, uciToSan, pvToSan, colorOf } from '../lib/board.js';
 import { store } from '../lib/store.js';
 import { deckDue, updateDeck, deck, schedule } from '../lib/srs.js';
@@ -46,9 +47,14 @@ export default function puzzles(app, params, q) {
       <div class="card panel-fill" id="panel"></div>
     </div></div>`);
   const board = createBoard($('#pboard', app), { onMove });
-  bindSegs(app, (k, v) => { if (k === 'mode') { endRush(true); mode = v; start(); } });
+  bindSegs(app, async (k, v) => {
+    if (k !== 'mode') return;
+    if (rush && !(await confirmDialog('Stop this Puzzle Rush?', `Your run ends here with a score of ${rush.score}. It will not count as a result.`, 'Stop the run', 'Keep going'))) { $$('[data-seg="mode"] button', app).forEach(b => b.classList.toggle('on', b.dataset.v === mode)); return; }
+    endRush(true); mode = v; start();
+  });
+  leave.guard = () => (rush ? { title: 'Leave Puzzle Rush?', text: `Your run ends and the score of ${rush.score} will not count.` } : null);
   const panel = $('#panel', app);
-  const fb = (s, cls = '') => { const el = $('#fb', panel); if (el) el.innerHTML = s ? `<div class="fb ${cls} fade-in">${cls === 'ok' ? icon('check', 'sm') : cls === 'bad' ? icon('x', 'sm') : icon('info', 'sm')}<span>${s}</span></div>` : ''; };
+  const fb = (s, cls = '') => { if (cls === 'bad') play('error'); const el = $('#fb', panel); if (el) el.innerHTML = s ? `<div class="fb ${cls} fade-in">${cls === 'ok' ? icon('check', 'sm') : cls === 'bad' ? icon('x', 'sm') : icon('info', 'sm')}<span>${s}</span></div>` : ''; };
   const turn = (color, txt) => { $('#turn', app).innerHTML = color ? `<i style="background:${color === 'white' ? '#e8ebef' : '#2b2f35'}"></i>${txt || (color === 'white' ? 'White to move' : 'Black to move')}` : ''; };
   function start() {
     clearTimers(); cur = null; $('#ptag', app).innerHTML = ''; $('#meta', app).innerHTML = '';
@@ -59,7 +65,7 @@ export default function puzzles(app, params, q) {
   function ratedPanel() {
     const t = today();
     html(panel, `<div class="stack lg" style="height:100%">
-      <div class="row between nw"><div><div class="xs muted row nw" style="gap:4px">Your puzzle rating ${tip('Like chess.com: solve a puzzle and your rating goes up, miss one and it goes down. Harder puzzles give more points. Puzzles keep coming, there is no end. Missed puzzles come back in Review.')}</div><div class="row nw" style="gap:var(--s2);align-items:baseline"><span class="pz-big" id="rating">${Math.round(store.get('pzRating', 1500))}</span><span class="pz-delta" id="delta"></span></div></div>
+      <div class="row between nw"><div><div class="xs muted row nw" style="gap:4px">Your puzzle rating</div><div class="row nw" style="gap:var(--s2);align-items:baseline"><span class="pz-big" id="rating">${Math.round(store.get('pzRating', 1500))}</span><span class="pz-delta" id="delta"></span></div></div>
         <div class="row nw" style="gap:var(--s4)"><div class="right"><div class="xs muted">Streak</div><b style="font-size:20px" id="streak">${store.get('pzStreak', 0)}</b></div><div class="right"><div class="xs muted">Today</div><b style="font-size:20px" id="today">${t.ok}/${t.n}</b></div></div></div>
       <div id="fb" style="min-height:44px"></div>
       ${actions()}
@@ -112,7 +118,7 @@ export default function puzzles(app, params, q) {
       <div class="row between"><div class="strikes" id="strikes">${'<i></i>'.repeat(3)}</div><button class="btn ghost sm" id="quit">End run</button></div>
       <div id="fb" style="min-height:44px"></div>
       <div class="rush-log scroll" id="rlog" style="flex:1;align-content:flex-start"></div></div>`);
-    $('#quit', panel).onclick = () => endRush();
+    $('#quit', panel).onclick = async () => { if (await confirmDialog('End this run?', `You stop now with a score of ${rush.score}.`, 'End run', 'Keep going')) endRush(); };
     if (cfg.secs) rush.tick = setInterval(() => { if (!rush) return; const s = Math.max(0, Math.ceil((rush.ends - Date.now()) / 1000)); const c = $('#clock', panel); if (c) { c.textContent = fmt(s); c.classList.toggle('low', s <= 15); } if (s <= 0) endRush(); }, 250);
     nextRush();
   }
@@ -251,7 +257,7 @@ export default function puzzles(app, params, q) {
     weakInfo();
   }
   function solved() {
-    st.done = true; setButtons('done');
+    st.done = true; setButtons('done'); play('correct');
     board.set({ fen: board.fen, interactive: false, lastMove: lastOf(st.idx) });
     if (mode === 'rush') { fb('Solved.', 'ok'); return rushResult(true); }
     if (!st.failed) count(true);

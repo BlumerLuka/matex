@@ -1,12 +1,17 @@
 // chess.com public API (CORS-enabled). Docs: https://www.chess.com/news/view/published-data-api
 const API = 'https://api.chess.com/pub/player/';
 const cache = new Map();
+// Past months never change, so they are kept for the whole visit. The archive list, the current month and
+// ratings are fetched again after a minute, so new games show up without reloading the page.
+const thisMonth = () => { const d = new Date(); return `/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+const ttl = url => (/\/games\/\d{4}\/\d{2}$/.test(url) ? (url.endsWith(thisMonth()) ? 60e3 : Infinity) : /\/(archives|stats)$/.test(url) ? 60e3 : Infinity);
 async function getJson(url) {
-  if (cache.has(url)) return cache.get(url);
+  const c = cache.get(url);
+  if (c && Date.now() - c.t < ttl(url)) return c.j;
   const r = await fetch(url);
   if (r.status === 404) throw new Error('Player not found on chess.com. Check the username.');
   if (!r.ok) throw new Error(`chess.com answered ${r.status}. Try again in a minute.`);
-  const j = await r.json(); cache.set(url, j); return j;
+  const j = await r.json(); cache.set(url, { t: Date.now(), j }); return j;
 }
 export function parseGameUrl(s) {
   const m = /chess\.com\/(?:analysis\/)?(?:game\/)?(live|daily)\/(?:game\/)?(\d+)/i.exec(s) || /chess\.com\/game\/(live|daily)\/(\d+)/i.exec(s);

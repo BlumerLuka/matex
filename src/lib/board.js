@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import 'chessground/assets/chessground.base.css';
 import 'chessground/assets/chessground.cburnett.css';
 import { profile } from './profile.js';
+import { moveSound } from './sound.js';
 
 export const colorOf = fen => (fen.split(' ')[1] === 'w' ? 'white' : 'black');
 
@@ -14,7 +15,7 @@ function dests(fen) {
 
 // Wraps chessground. onMove(move) gets a chess.js verbose move (auto-queen promotion) and the board
 // is NOT advanced by itself: the caller decides what to show next with set().
-export function createBoard(el, { orientation = 'white', onMove } = {}) {
+export function createBoard(el, { orientation = 'white', onMove, silent = false } = {}) {
   el.classList.add('board-wrap');
   const inner = document.createElement('div'); inner.className = 'cg-wrap-outer'; el.appendChild(inner);
   let fen = null;
@@ -44,9 +45,11 @@ export function createBoard(el, { orientation = 'white', onMove } = {}) {
   const api = {
     cg,
     get fen() { return fen; },
-    set({ fen: f, lastMove, orientation: o, interactive = false, shapes = [] }) {
-      fen = f;
+    set({ fen: f, lastMove, orientation: o, interactive = false, shapes = [], sound = true }) {
+      const prev = fen; fen = f;
       let c = null; try { c = new Chess(f); } catch {}
+      // A sound for each new position reached by a move (not on the first draw, not on the same position).
+      if (!silent && sound && prev && prev !== f && lastMove) moveSound(prev, f, !!c?.inCheck());
       const turn = colorOf(f);
       const can = !!c && (interactive === true || interactive === turn || interactive === 'both');
       cg.set({

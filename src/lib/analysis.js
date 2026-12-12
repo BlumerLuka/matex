@@ -1,7 +1,7 @@
 // Game analysis core: parse a PGN, run Stockfish passes, classify moves, accuracy, explanations.
 // Used by the game page (full analysis) and the stats page (quick analysis of many games).
 import { Chess } from 'chess.js';
-import { engine, winPct } from './engine.js';
+import { engine, Engine, winPct } from './engine.js';
 import { explain, motifs } from './explain.js';
 import { bookIndex } from './openings-db.js';
 import { store } from './store.js';
@@ -58,11 +58,15 @@ export async function parseGame(pgn, user) {
   return { H, startFen, plies, fens: [startFen, ...plies.map(p => p.fenAfter)], initial, inc, userColor, openingTitle };
 }
 
-export async function evalPosition(fen, opts) {
+// Background engine for automatic reviews. It waits while the main engine is working, so pages stay fast.
+export const bgEngine = new Engine();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export async function evalPosition(fen, opts, eng = engine) {
+  if (eng !== engine) while (engine.busy || engine.queue.length) await sleep(400);
   const c = new Chess(fen);
   if (c.isCheckmate()) return { lines: [{ mate: c.turn() === 'w' ? -1 : 1, mated: true, pv: [] }], terminal: 'mate' };
   if (c.isGameOver()) return { lines: [{ cp: 0, pv: [] }], terminal: 'draw' };
-  const r = await engine.analyse(fen, opts);
+  const r = await eng.analyse(fen, opts);
   return { lines: r.lines.map(l => ({ cp: l.cp, mate: l.mate, pv: l.pv.slice(0, 12) })) };
 }
 const slim = e => e && { lines: e.lines.map(l => ({ cp: l.cp, mate: l.mate, mated: l.mated, pv: l.pv.slice(0, 10) })), terminal: e.terminal };
@@ -114,7 +118,7 @@ export function gameRating(acc, rating) {
 }
 
 // Runs the engine over the game. Calls onStep(k, total, phaseLabel) as it goes.
-export async function runAnalysis(G, { id, quick = false, onStep = () => {}, onExplained = () => {}, alive = () => true }) {
+export async function runAnalysis(G, { id, quick = false, onStep = () => {}, onExplained = () => {}, alive = () => true, eng = engine }) {
   const { plies, fens, userColor, initial } = G;
   const key = 'an:' + id;
   let cached = store.get(key);
@@ -127,7 +131,7 @@ export async function runAnalysis(G, { id, quick = false, onStep = () => {}, onE
   G.deep = deep;
   for (let k = 0; k < fens.length; k++) {
     if (!alive()) throw new Error('cancelled');
-    if (!evals[k]) evals[k] = await evalPosition(fens[k], quick ? PASS.quick : PASS.full);
+    if (!evals[k]) evals[k] = await evalPosition(fens[k], quick ? PASS.quick : PASS.full, eng);
     if (k > 0) classify(plies, evals, k - 1);
     onStep(k, fens.length, 'eval');
   }
@@ -137,7 +141,7 @@ export async function runAnalysis(G, { id, quick = false, onStep = () => {}, onE
       if (!alive()) throw new Error('cancelled');
       onStep(n, targets.length, 'deep');
       if (!deep[p.i]) {
-        const d = await evalPosition(p.fenBefore, PASS.deep), r = await evalPosition(p.fenAfter, PASS.refut), sh = await evalPosition(p.fenBefore, PASS.shallow);
+        const d = await evalPosition(p.fenBefore, PASS.deep, eng), r = await evalPosition(p.fenAfter, PASS.refut, eng), sh = await evalPosition(p.fenBefore, PASS.shallow, eng);
         deep[p.i] = { d: d.lines, r: r.lines, s: sh.lines };
       }
       p.explanation = explain({

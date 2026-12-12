@@ -19,7 +19,7 @@ export function lookPicker(el) {
         <div class="hl-pick" id="lp-h">${HIGHLIGHTS.map(([n, c], i) => `<button data-h="${i}" title="${esc(n)}" style="--c:${c}"><i></i></button>`).join('')}
           <label class="hl-custom ${p.hl === -1 ? 'on' : ''}" title="Your own colour"><input type="color" id="lp-hc" value="${p.customHl || '#5b9bd5'}"/>${icon('plus', 'sm')}</label></div></div>
     </div></div>`;
-  const board = createBoard($('#lp-board', el), { orientation: 'white' });
+  const board = createBoard($('#lp-board', el), { orientation: 'white', silent: true });
   const paint = () => {
     p = profile();
     board.set({ fen: PREVIEW_FEN, lastMove: ['f1', 'c4'] });

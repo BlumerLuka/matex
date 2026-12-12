@@ -34,7 +34,7 @@ export function openingList(app) {
   html(app, `<div class="ph"><div><h1>Openings</h1><p class="sub">Pick one opening for White, one answer to 1.e4 and one to 1.d4. Learn why every move is played, then practise until the moves are automatic. Below 2000 that is all you need.</p></div>
     <div class="actions"><button class="btn" id="addbtn">${icon('plus', 'sm')}Add your own</button></div></div>
     <div class="card hidden stack" id="addbox" style="margin-bottom:var(--s4)"><h3>Add your own opening</h3><p class="small muted">One line per row, for example <span class="mono">1. e4 e5 2. Nf3 Nc6 3. Bc4 {why this move}</span>. You get the same Learn, Practice and Variations tools.</p>
-      <div class="grid g3"><div class="field"><label>Name</label><input class="input" id="cname" placeholder="e.g. My Sicilian"/></div><div class="field"><label>You play</label>${seg('cside', [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }], 'white', 'wide')}</div><div class="field"><label>Lichess name ${tip('Optional. Used to list all named variations, e.g. Sicilian Defense: Dragon Variation.')}</label><input class="input" id="cprefix" placeholder="Optional"/></div></div>
+      <div class="grid g3"><div class="field"><label>Name</label><input class="input" id="cname" placeholder="e.g. My Sicilian"/></div><div class="field"><label>You play</label>${seg('cside', [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }], 'white', 'wide')}</div><div class="field"><label>Lichess name</label><input class="input" id="cprefix" placeholder="Optional"/></div></div>
       <div class="field"><label>Lines</label><textarea class="input" id="clines" placeholder="1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6"></textarea></div>
       <div class="row"><button class="btn pri" id="cadd">Add opening</button><span id="cerr" class="small bad"></span></div></div>
     <div class="row" style="margin-bottom:var(--s2)">${seg('tier', [{ value: 'all', label: 'All' }, { value: 'top', label: 'Top level' }, { value: 'club', label: 'Club level' }], lvl)}<span class="xs muted">Top level: what the best players use. Club level: simpler setups that score well up to 2000.</span></div>
@@ -203,7 +203,7 @@ export function opening(app, [id], q) {
       let k = 0, mistakes = 0, done = false;
       const learned = lines.filter(x => (s[x.name]?.box || 0) >= 2).length;
       html(pp, `<div class="stack lg" style="height:100%"><div class="field"><label>Line</label>${dropdown('pline', lines.map((x, j) => ({ value: String(j), label: x.name })), String(i), { width: '100%' })}</div>
-        <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted row nw" style="gap:4px">Lines learned ${tip('You play your moves of the line from memory; the opponent plays theirs. A line counts as learned after two clean runs on different days. Lines come back after 1, 3, 7 and 16 days.')}</div><b style="font-size:20px">${learned}/${lines.length}</b></div><div><div class="xs muted">Due now</div><b style="font-size:20px">${lines.filter(x => !s[x.name] || s[x.name].due <= now).length}</b></div></div>
+        <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted row nw" style="gap:4px">Lines learned</div><b style="font-size:20px">${learned}/${lines.length}</b></div><div><div class="xs muted">Due now</div><b style="font-size:20px">${lines.filter(x => !s[x.name] || s[x.name].due <= now).length}</b></div></div>
         <div id="fb" style="min-height:44px"></div>
         <div class="scroll small" id="dcom" style="flex:1"></div>
         <div class="row"><button class="btn" id="dhint">${icon('bulb', 'sm')}Show move</button><span class="grow"></span><button class="btn pri" id="dnext">Next line${icon('chevRight', 'sm')}</button></div></div>`);
@@ -257,7 +257,7 @@ export function opening(app, [id], q) {
       const knownN = all.filter(x => (s[keyOf(x)]?.box || 0) >= 2).length;
       let tries = 0, solved = false;
       const answers = n.children;
-      html(pp, `<div class="stack lg" style="height:100%"><div class="row nw" style="gap:var(--s5)"><div><div class="xs muted row nw" style="gap:4px">Positions known ${tip('Every position in your lines where it is your move. A position counts as known after two right answers on different days. Missed ones come back sooner.')}</div><b style="font-size:20px">${knownN}/${all.length}</b></div><div><div class="xs muted">Due now</div><b style="font-size:20px">${due.length}</b></div></div>
+      html(pp, `<div class="stack lg" style="height:100%"><div class="row nw" style="gap:var(--s5)"><div><div class="xs muted row nw" style="gap:4px">Positions known</div><b style="font-size:20px">${knownN}/${all.length}</b></div><div><div class="xs muted">Due now</div><b style="font-size:20px">${due.length}</b></div></div>
         <div><div class="label">What just happened</div><p class="small" style="margin-top:4px">${n.san ? `Your opponent played <b class="mono">${esc(numbered(n))}</b>. ${esc(n.comment || '')}` : 'The game starts. What is your first move?'}</p></div>
         <div id="fb" style="min-height:44px">${fbHtml('Play the move from your repertoire.')}</div>
         <div class="scroll" id="dcom" style="flex:1"></div>
@@ -284,7 +284,7 @@ export function opening(app, [id], q) {
 
   // ───────────── All named variations (Lichess) ─────────────
   function explore() {
-    html(side, `<div class="card panel-fill"><div class="card-h"><h3>Every named variation</h3>${tip('From the Lichess opening database. Click one to see it on the board with a Stockfish evaluation.')}</div><div class="input-wrap" style="margin-bottom:var(--s2)">${icon('search', 'sm')}<input class="input" id="xf" placeholder="Filter variations"/></div><div class="list scroll" id="xl" style="flex:1"><div class="loading"><div class="spinner"></div>Loading</div></div></div>
+    html(side, `<div class="card panel-fill"><div class="card-h"><h3>Every named variation</h3></div><div class="input-wrap" style="margin-bottom:var(--s2)">${icon('search', 'sm')}<input class="input" id="xf" placeholder="Filter variations"/></div><div class="list scroll" id="xl" style="flex:1"><div class="loading"><div class="spinner"></div>Loading</div></div></div>
       <div class="card" id="xv" style="flex:0 0 auto"><p class="small muted">Pick a variation to see it.</p></div>`);
     let moves = [], at = 0;
     board.set({ fen: START_FEN, orientation: me });
