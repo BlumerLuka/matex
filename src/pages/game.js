@@ -8,7 +8,7 @@ import { findGame } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
 import { username } from '../lib/profile.js';
 import { lessonsFor } from '../lib/lessons.js';
-import { parseGame, runAnalysis, saveSummary, accuracy, evalPosition, winFor, opp, BAD } from '../lib/analysis.js';
+import { parseGame, runAnalysis, saveSummary, accuracy, gameRating, evalPosition, winFor, opp, BAD } from '../lib/analysis.js';
 
 const verdictText = c => ({ brilliant: 'is brilliant', great: 'is a great move', best: 'is the best move', excellent: 'is an excellent move', good: 'is a good move', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a missed chance', blunder: 'is a blunder' }[c] || '');
 const fmtClock = s => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : s.toFixed(1));
@@ -156,11 +156,14 @@ export default function gamePage(app, [id]) {
     function accCard(k, total, phase) {
       const el = $('#acc', root);
       const aMe = accuracy(plies, userColor), aOp = accuracy(plies, opp(userColor));
+      const elo = c => +(c === 'w' ? G.H.WhiteElo : G.H.BlackElo) || null;
+      const gMe = gameRating(aMe, elo(userColor)), gOp = gameRating(aOp, elo(opp(userColor)));
+      const grLine = (g, r) => done && g ? `<div class="xs muted" style="margin-top:2px;white-space:nowrap">Played like <b style="color:var(--text)">${g}</b>${r ? ` <span class="${g >= r ? 'good' : 'bad'}">${g >= r ? '+' : ''}${g - r}</span>` : ''}</div>` : '';
       const cnt = c => mine().filter(p => p.cls === c).length;
       const shown = ['brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-      el.innerHTML = `<div class="row between nw" style="gap:var(--s4)">
-          <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted">You</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em">${done && aMe != null ? aMe.toFixed(1) : '<span class="faint">--</span>'}</div></div>
-          <div><div class="xs muted">Opponent</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em;color:var(--muted)">${done && aOp != null ? aOp.toFixed(1) : '<span class="faint">--</span>'}</div></div></div>
+      el.innerHTML = `<div class="row between" style="gap:var(--s3) var(--s4);flex-wrap:wrap">
+          <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted">You</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em">${done && aMe != null ? aMe.toFixed(1) : '<span class="faint">--</span>'}</div>${grLine(gMe, elo(userColor))}</div>
+          <div><div class="xs muted">Opponent</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em;color:var(--muted)">${done && aOp != null ? aOp.toFixed(1) : '<span class="faint">--</span>'}</div>${grLine(gOp, elo(opp(userColor)))}</div>${done && gMe ? `<div style="align-self:center">${tip('Accuracy: how close your moves were to Stockfish, 0 to 100. Played like: the rating you played at in this game, estimated from your accuracy compared with what is typical at your rating. One game says little; look at the average over many games.')}</div>` : ''}</div>
           <div class="row nw" style="gap:10px">${shown.filter(c => !done || cnt(c) || ['best', 'mistake', 'blunder'].includes(c)).map(c => `<span class="row nw" style="gap:4px" title="${CLS[c].label}">${badge(c)}<b class="small">${done || evals[fens.length - 1] ? cnt(c) : ''}</b></span>`).join('')}</div></div>
         ${done ? '' : `<div style="margin-top:var(--s3)"><div class="row between xs muted" style="margin-bottom:6px"><span>${phase === 'deep' ? `Explaining your mistakes (${k + 1} of ${total})` : `Stockfish is checking move ${Math.ceil(k / 2)} of ${Math.ceil(plies.length / 2)}`}</span><span>${Math.round(prog(k, total, phase) * 100)}%</span></div><div class="progress"><div style="width:${prog(k, total, phase) * 100}%"></div></div></div>`}`;
     }
