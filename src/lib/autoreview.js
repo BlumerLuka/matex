@@ -40,10 +40,27 @@ export async function checkNewGames() {
 }
 export const markSeen = id => store.update('newReviews', [], l => l.filter(x => x !== id));
 
+// Watch chess.com for new games. Pages listen for 'newgames' and add them to what they show,
+// and every new game starts its review straight away.
+let lastSeen = 0;
+async function watch() {
+  const user = username();
+  if (document.hidden || !user) return;
+  try {
+    const gs = await recentGames(user, 10);
+    const latest = gs.reduce((m, g) => Math.max(m, g.end_time || 0), 0);
+    if (lastSeen && latest > lastSeen) {
+      window.dispatchEvent(new CustomEvent('newgames', { detail: gs.filter(g => g.end_time > lastSeen) }));
+      checkNewGames();
+    }
+    lastSeen = Math.max(lastSeen, latest);
+  } catch {}
+}
 let started = false;
 export function startAutoReview() {
   if (started) return; started = true;
-  checkNewGames();
-  setInterval(checkNewGames, 2 * 60 * 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNewGames(); });
+  checkNewGames(); watch();
+  setInterval(watch, 30 * 1000);
+  setInterval(checkNewGames, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { watch(); checkNewGames(); } });
 }

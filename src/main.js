@@ -1,5 +1,6 @@
 import './styles.css';
 import { $, $$, icon, logo, esc, toast, confirmDialog, leave } from './ui.js';
+import { store } from './lib/store.js';
 import games from './pages/games.js';
 import home from './pages/home.js';
 import { SITE_NAME, SITE_TAGLINE } from './config.js';
@@ -32,8 +33,23 @@ function renderNav() {
   const p = profile();
   $('#nav').innerHTML = `<a class="brand" href="#/">${logo(28)}<span>${SITE_NAME}</span></a>
     <div class="links"><a href="#/" data-r="home" class="only-sm" title="Home">${icon('home')}<span>Home</span></a>${NAV.map(([r, label, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${label}</span></a>`).join('')}</div>
+    <button class="nav-hide" id="navhide" title="Hide the menu">${icon('chevLeft', 'sm')}<span>Hide menu</span></button>
     <a class="me" href="#/profile" data-r="profile" title="Profile"><span class="av">${p.avatar || p.chessAvatar ? `<img src="${esc(p.avatar || p.chessAvatar)}" alt=""/>` : icon('profile')}</span><span class="lbl">Profile</span></a>`;
   markNav();
+  $('#navhide').onclick = () => setNavHidden(true);
+}
+// The sidebar can be hidden for a full-width page; a small button brings it back.
+function setNavHidden(h) {
+  store.set('navHidden', h);
+  document.body.classList.toggle('nav-hidden', h);
+}
+{
+  const b = document.createElement('button');
+  b.className = 'nav-show'; b.id = 'navshow'; b.title = 'Show the menu';
+  b.innerHTML = `${logo(22)}${icon('chevRight', 'sm')}`;
+  b.onclick = () => setNavHidden(false);
+  document.body.appendChild(b);
+  document.body.classList.toggle('nav-hidden', !!store.get('navHidden'));
 }
 function markNav() {
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];

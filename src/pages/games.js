@@ -101,6 +101,14 @@ export default function games(app) {
       <td class="r"><button class="star ${favs[r.id] ? 'on' : ''}" title="Favourite">${icon('star', 'sm')}</button></td></tr>`;
   }
   const onAuto = () => { if (alive && listReady) render(); };
+  const onNew = e => {
+    if (!alive || !listReady) return;
+    const add = e.detail.filter(g => g.rules === 'chess' && g.url && !rows.some(r => r.id === g.url.split('/').pop())).map(g => gameRow(g, user)).sort((a, b) => b.end - a.end);
+    if (!add.length) return;
+    rows.unshift(...add); render();
+    toast(add.length === 1 ? 'New game added from chess.com.' : `${add.length} new games added from chess.com.`);
+  };
   window.addEventListener('autoreview', onAuto);
-  return () => { alive = false; window.removeEventListener('autoreview', onAuto); };
+  window.addEventListener('newgames', onNew);
+  return () => { alive = false; window.removeEventListener('autoreview', onAuto); window.removeEventListener('newgames', onNew); };
 }

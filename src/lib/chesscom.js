@@ -4,7 +4,7 @@ const cache = new Map();
 // Past months never change, so they are kept for the whole visit. The archive list, the current month and
 // ratings are fetched again after a minute, so new games show up without reloading the page.
 const thisMonth = () => { const d = new Date(); return `/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
-const ttl = url => (/\/games\/\d{4}\/\d{2}$/.test(url) ? (url.endsWith(thisMonth()) ? 60e3 : Infinity) : /\/(archives|stats)$/.test(url) ? 60e3 : Infinity);
+const ttl = url => (/\/games\/\d{4}\/\d{2}$/.test(url) ? (url.endsWith(thisMonth()) ? 15e3 : Infinity) : /\/(archives|stats)$/.test(url) ? 15e3 : Infinity);
 async function getJson(url) {
   const c = cache.get(url);
   if (c && Date.now() - c.t < ttl(url)) return c.j;

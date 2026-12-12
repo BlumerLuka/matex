@@ -134,10 +134,11 @@ export default function home(app) {
   }
 
   if (!p.username) return () => { alive = false; };
-  playerStats(p.username).then(s => {
+  const loadRatings = () => playerStats(p.username).then(s => {
     if (!alive) return;
     $('#rchips', app).innerHTML = ['rapid', 'blitz', 'bullet'].filter(k => s['chess_' + k]).map(k => `<span class="rchip">${tcIcon(k)}<b>${s['chess_' + k].last.rating}</b></span>`).join('');
   }).catch(() => {});
+  loadRatings();
 
   let rows = [];
   const drawGames = () => {
@@ -153,9 +154,12 @@ export default function home(app) {
     $$('#gstrip [data-id]', app).forEach(el => el.onclick = () => { const r = rows.find(x => x.id === el.dataset.id); rememberGame(r); location.hash = `#/game/${r.id}`; });
     nextUp(rows);
   };
-  recentGames(p.username, 8).then(gs => { if (!alive) return; rows = gs.map(g => gameRow(g, p.username)); drawGames(); })
-    .catch(() => { if (alive) $('#gstrip', app).innerHTML = '<p class="small muted">Could not reach chess.com.</p>'; });
+  const loadGames = () => recentGames(p.username, 8).then(gs => { if (!alive) return; rows = gs.map(g => gameRow(g, p.username)); drawGames(); })
+    .catch(() => { if (alive && !rows.length) $('#gstrip', app).innerHTML = '<p class="small muted">Could not reach chess.com.</p>'; });
+  loadGames();
   const onAuto = () => { if (alive && rows.length) drawGames(); };
+  const onNew = () => { if (alive) { loadGames(); loadRatings(); } };
   window.addEventListener('autoreview', onAuto);
-  return () => { alive = false; window.removeEventListener('autoreview', onAuto); };
+  window.addEventListener('newgames', onNew);
+  return () => { alive = false; window.removeEventListener('autoreview', onAuto); window.removeEventListener('newgames', onNew); };
 }

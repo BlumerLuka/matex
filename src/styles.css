@@ -637,3 +637,27 @@ input[type=range] { accent-color: var(--acc); width: 100%; }
 @keyframes dpzpop { 40% { transform: scale(1.03); } }
 @media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s5); padding: var(--s5) !important; } .hero-h { font-size: 28px; } }
 @media (max-width: 720px) { .hero { grid-template-columns: 1fr; min-height: 0; } .dpz { max-width: 360px; width: 100%; } }
+
+/* ---------- Collapsible sidebar ---------- */
+.nav-hide, .nav-show { display: none; }
+@media (min-width: 601px) {
+  body { transition: padding-left .25s var(--ease); }
+  .nav-wrap { transition: transform .25s var(--ease); }
+  body.nav-hidden { padding-left: 0; }
+  body.nav-hidden .nav-wrap { transform: translateX(-100%) !important; }
+  body.nav-hidden main { max-width: 1440px; }
+  .nav-hide { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: auto; padding: 9px 0; border: 0; border-radius: 10px; background: none; color: var(--faint); font: 600 13px var(--font); cursor: pointer; }
+  .nav-hide:hover { color: var(--text); background: var(--surf2); }
+  .nav-hide span { display: none; }
+  .nav .me { margin-top: 2px; }
+  .nav-show { position: fixed; top: 12px; left: 12px; z-index: 60; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 6px; border-radius: 10px; border: 1px solid var(--line2); background: color-mix(in srgb, var(--surf) 92%, transparent); backdrop-filter: blur(10px); color: var(--muted); cursor: pointer; opacity: 0; pointer-events: none; transform: translateX(-8px); transition: opacity .2s var(--ease), transform .2s var(--ease); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, .7); }
+  .nav-show svg:first-child { width: 22px; height: 22px; }
+  .nav-show:hover { color: var(--text); border-color: var(--acc); }
+  body.nav-hidden .nav-show { opacity: 1; pointer-events: auto; transform: none; }
+  body.nav-hidden main { padding-top: 56px; }
+  body.onb .nav-show { display: none; }
+}
+@media (min-width: 1100px) {
+  .nav-hide { justify-content: flex-start; padding: 9px 12px; }
+  .nav-hide span { display: inline; }
+}
