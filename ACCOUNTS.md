@@ -21,3 +21,6 @@ grant select, insert, update, delete on public.progress to authenticated;
 4. Project Settings, API: copy the Project URL and the publishable key into `src/config.js`, commit and push.
 
 Live setup (Dec 2026): project `matex` in BlumerLuka's Org, region eu-central-1, ref giqoalpsnvgloitkdyns.
+
+## Hosting
+Main address: https://matex-chess.pages.dev (Cloudflare Pages project `matex-chess`, builds `npm run build` to `dist` on every push to main). GitHub Pages (https://blumerluka.github.io/matex/) still deploys too. Supabase Site URL = https://matex-chess.pages.dev/, redirect URLs allow both sites (`/**`).
