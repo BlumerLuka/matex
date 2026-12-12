@@ -3,7 +3,7 @@ import { TAGS } from './explain.js';
 const mods = import.meta.glob('../content/*.js', { eager: true });
 const opMods = import.meta.glob('../content/openings/*.js', { eager: true });
 export const LESSONS = Object.values(mods).flatMap(m => m.default || []);
-const ORDER = ['italian', 'ruy-lopez', 'scotch', 'vienna', 'london', 'queens-gambit', 'caro-kann', 'french', 'scandinavian', 'sicilian', 'e5-black', 'pirc', 'qgd', 'slav', 'kings-indian', 'vs-london'];
+const ORDER = ['italian', 'ruy-lopez', 'scotch', 'vienna', 'london', 'queens-gambit', 'catalan', 'english', 'kia', 'alapin', 'vs-french-caro', 'caro-kann', 'french', 'scandinavian', 'sicilian', 'e5-black', 'pirc', 'qgd', 'slav', 'kings-indian', 'vs-london'];
 export const OPENINGS = Object.values(opMods).map(m => m.default).sort((a, b) => (ORDER.indexOf(a.id) + 1 || 99) - (ORDER.indexOf(b.id) + 1 || 99));
 export const CATS = [
   { id: 'thinking', title: 'How to think', blurb: 'The habits that stop blunders and find good moves.' },
