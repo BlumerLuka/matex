@@ -2,13 +2,15 @@
 import { $, $$, esc, html, toast, CLS, badge, icon, tcIcon, tip, empty, scrollInto, fmtDate, plural } from '../ui.js';
 import { createBoard, arrow, uciToSan } from '../lib/board.js';
 import { winPct, fmtScore } from '../lib/engine.js';
-import { describeMove, TAGS } from '../lib/explain.js';
+import { describeMove, describeBody, TAGS } from '../lib/explain.js';
+import { makeNode, playFrom, analyseNode, replySan, lineHtml, findNode, label as vLabel } from '../lib/vtree.js';
 import { findGame } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
 import { username } from '../lib/profile.js';
 import { lessonsFor } from '../lib/lessons.js';
 import { parseGame, runAnalysis, saveSummary, accuracy, evalPosition, winFor, opp, BAD } from '../lib/analysis.js';
 
+const verdictText = c => ({ brilliant: 'is brilliant', great: 'is a great move', best: 'is the best move', excellent: 'is an excellent move', good: 'is a good move', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a missed chance', blunder: 'is a blunder' }[c] || '');
 const fmtClock = s => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : s.toFixed(1));
 const fmtTc = tc => { const [a, b] = (tc || '').split('+'); if (!a) return ''; if (a.includes('/')) return 'Daily'; const m = +a / 60; return `${m >= 1 ? m + ' min' : a + ' sec'}${+b ? ' + ' + b : ''}`; };
 const REASONS = ['Missed their threat', 'Missed my tactic', 'No plan', 'Time trouble', 'Opening gap', 'Endgame technique', 'Rushed or tilted'];
@@ -67,6 +69,8 @@ export default function gamePage(app, [id]) {
 
     let cur = 0, showBest = false, mode = 'review', done = false;
     let retryQ = [], retryI = 0, rs = null;
+    const vroots = {}; let vn = null; // explored variations: vroots[k] holds alternatives to the move played from position k
+    const vroot = k => (vroots[k] ||= makeNode(fens[k]));
     const board = createBoard($('#board', root), { orientation: userColor === 'w' ? 'white' : 'black', onMove: onUserMove });
     const flipped = () => board.orientation() === 'black';
     const mine = () => plies.filter(p => p.color === userColor);
@@ -78,7 +82,7 @@ export default function gamePage(app, [id]) {
       $('#ptop', root).innerHTML = P(top); $('#pbot', root).innerHTML = P(opp(top));
     }
     function evalBar() {
-      const e = mode === 'guess' ? null : evals[cur]?.lines?.[0];
+      const e = mode === 'guess' ? null : vn ? vn.ev?.lines?.[0] : evals[cur]?.lines?.[0];
       const bar = $('#ebar', root); const wp = e ? winPct(e) : 50;
       bar.classList.toggle('flip', flipped());
       bar.querySelector('.w').style.height = wp + '%';
@@ -86,13 +90,14 @@ export default function gamePage(app, [id]) {
       bar.querySelector('span').textContent = e ? fmtScore(e).replace('+', '') : '';
     }
     function render() {
+      if (vn && mode === 'review') return renderVar();
       const p = plies[cur - 1];
       const shapes = [];
       if (showBest && mode !== 'guess' && evals[cur]?.lines?.[0]?.pv?.[0]) shapes.push(arrow(evals[cur].lines[0].pv[0], 'blue'));
       if (p?.cls && mode === 'review' && ['inaccuracy', ...BAD].includes(p.cls) && evals[cur - 1]?.lines?.[0]) shapes.push(arrow(p.explanation?.better?.uci || evals[cur - 1].lines[0].pv[0], 'green'));
-      board.set({ fen: fens[cur], lastMove: p ? [p.from, p.to] : undefined, shapes });
+      board.set({ fen: fens[cur], lastMove: p ? [p.from, p.to] : undefined, shapes, interactive: mode === 'review' });
       players(); evalBar(); graph();
-      $$('.mv', root).forEach(el => el.classList.toggle('cur', +el.dataset.i === cur - 1));
+      $$('.mv', root).forEach(el => el.classList.toggle('cur', +el.dataset.i === cur - 1)); $$('.vm', root).forEach(el => el.classList.remove('cur'));
       scrollInto($('#moves', root), $(`.mv[data-i="${cur - 1}"]`, root));
       coach();
     }
@@ -103,9 +108,14 @@ export default function gamePage(app, [id]) {
         if (p.color === 'w' || i === 0) s += `<span class="num">${Math.floor(i / 2) + 1}.</span>${p.color === 'b' ? '<span></span>' : ''}`;
         const show = mode === 'review' && p.cls && !['excellent', 'good'].includes(p.cls) && (p.color === userColor || ['blunder', 'mistake', 'brilliant', 'great', 'miss'].includes(p.cls));
         s += `<span class="mv" data-i="${i}"><span>${esc(p.san)}</span>${show ? badge(p.cls) : ''}</span>`;
+        if (mode === 'review' && vroots[i]?.children.length) {
+          s += `<div class="vline">${vroots[i].children.map(c => `<span class="vv">(${lineHtml(c, vn)})</span>`).join(' ')}</div>`;
+          if (p.color === 'w' && plies[i + 1]) s += `<span class="num">${Math.floor(i / 2) + 1}.</span><span class="mv dots">...</span>`;
+        }
       }
       $('#moves', root).innerHTML = s;
-      $$('.mv[data-i]', root).forEach(el => el.addEventListener('click', () => { if (mode === 'retry') return; cur = +el.dataset.i + 1; render(); }));
+      $$('.mv[data-i]', root).forEach(el => el.addEventListener('click', () => { if (mode === 'retry') return; vn = null; cur = +el.dataset.i + 1; render(); }));
+      $$('.vm[data-n]', root).forEach(el => el.addEventListener('click', () => { for (const r of Object.values(vroots)) { const n = findNode(r, el.dataset.n); if (n) { vn = n; render(); return; } } }));
     }
     function graph() {
       const g = $('#graph', root); const n = fens.length;
@@ -119,12 +129,18 @@ export default function gamePage(app, [id]) {
         <line x1="0" y1="50" x2="1000" y2="50" stroke="#5f6772" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="4"/>${marks}
         <line x1="${x(cur)}" y1="0" x2="${x(cur)}" y2="100" stroke="#a5b4c8" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
     }
-    $('#graph', root).addEventListener('click', e => { if (mode === 'retry') return; const r = e.currentTarget.getBoundingClientRect(); cur = Math.round(((e.clientX - r.left) / r.width) * (fens.length - 1)); render(); });
+    $('#graph', root).addEventListener('click', e => { if (mode === 'retry') return; const r = e.currentTarget.getBoundingClientRect(); vn = null; cur = Math.round(((e.clientX - r.left) / r.width) * (fens.length - 1)); render(); });
     $$('[data-nav]', root).forEach(b => b.addEventListener('click', () => nav(b.dataset.nav)));
     $('#flip', root).addEventListener('click', () => { board.flip(); render(); });
     $('#showbest', root).addEventListener('click', e => { showBest = !showBest; e.currentTarget.classList.toggle('on', showBest); render(); });
     function nav(d) {
       if (mode === 'retry') return;
+      if (vn) {
+        if (d === 'prev') vn = vn.parent.parent ? vn.parent : null;
+        else if (d === 'next') vn = vn.children[0] || vn;
+        else { vn = null; cur = d === 'first' ? 0 : plies.length; }
+        render(); return;
+      }
       cur = d === 'first' ? 0 : d === 'prev' ? Math.max(0, cur - 1) : d === 'next' ? Math.min(plies.length, cur + 1) : plies.length;
       render();
     }
@@ -169,28 +185,32 @@ export default function gamePage(app, [id]) {
       const c = CLS[p.cls]; const ev = evals[cur]?.lines?.[0];
       el.style.setProperty('--c', c?.color || 'var(--line2)');
       const mineMove = p.color === userColor;
-      let s = `<div class="head">${p.cls ? badge(p.cls, true) : '<div class="spinner"></div>'}<h3>${Math.ceil(cur / 2)}${p.color === 'w' ? '.' : '...'} ${esc(p.san)} <span class="muted" style="font-weight:500">${c ? 'is ' + (['inaccuracy', 'excellent'].includes(p.cls) ? 'an ' : 'a ') + c.label.toLowerCase() : ''}</span></h3><span class="ev">${ev ? fmtScore(ev) : ''}</span></div>`;
+      let s = `<div class="head">${p.cls ? badge(p.cls, true) : '<div class="spinner"></div>'}<h3>${Math.ceil(cur / 2)}${p.color === 'w' ? '.' : '...'} ${esc(p.san)} <span class="muted" style="font-weight:500">${c ? verdictText(p.cls) : ''}</span></h3><span class="ev">${ev ? fmtScore(ev) : ''}</span></div>`;
       const x = p.explanation;
       if (x) {
         s += `<p><b>${esc(x.headline)}</b></p>${x.why.length ? `<ul class="why">${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="stack sm" style="margin-top:var(--s3)">`;
-        if (x.better) s += `<div class="alt best"><div class="grow"><div class="k">Best move</div><b>${esc(x.better.san)}</b> <span class="small">${esc(x.better.desc)}</span></div></div>`;
+        if (x.better) s += `<div class="alt best"><div class="grow"><div class="k">Best move</div><b>${esc(x.better.san)}</b> <span class="small">${esc(x.better.desc)}</span>${x.better.line ? `<div class="xs muted mono" style="margin-top:4px">Line: ${esc(x.better.line)}</div>` : ''}</div></div>`;
         if (x.practical && x.practical.uci !== x.better?.uci) s += `<div class="alt easy"><div class="grow"><div class="k">Easier to find, nearly as good</div><b>${esc(x.practical.san)}</b> <span class="small">${esc(x.practical.desc)}</span></div></div>`;
+        else if (x.practical?.note && mineMove) s += `<p class="xs muted">${esc(x.practical.note)}</p>`;
         s += `</div>`;
-        if (x.tip) s += `<p class="small" style="margin-top:var(--s3)"><span class="muted">Habit:</span> ${esc(x.tip)}</p>`;
+        if (mineMove && x.tip) s += `<div class="improve"><div class="k">${icon('target', 'sm')}What to work on${x.focus ? `: ${esc(x.focus.toLowerCase())}` : ''}</div><p class="small">${esc(x.tip)}</p>${mistakeCount(x.tags[0]) > 1 ? `<p class="xs muted" style="margin-top:4px">${plural(mistakeCount(x.tags[0]), 'move')} in this game had the same problem.</p>` : ''}</div>`;
         const links = lessonsFor(x.tags);
         if (links.length) s += `<div class="row" style="margin-top:var(--s3)">${links.map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.label)}</a>`).join('')}</div>`;
       } else if (p.book) s += `<p class="small">A known opening move${p.opening ? `: ${esc(p.opening)}` : ''}.</p>`;
       else if (['best', 'excellent', 'good', 'great', 'brilliant'].includes(p.cls)) {
-        s += `<p class="small">${p.cls === 'brilliant' ? 'A strong sacrifice, and the only good move.' : p.cls === 'great' ? 'The only good move here. Well found.' : p.cls === 'best' ? 'The strongest move in the position.' : 'A solid move. Nothing was clearly better.'} ${esc(safeDescribe(p.fenBefore, p.uci))}</p>`;
+        s += `<p class="small">${p.cls === 'brilliant' ? 'A strong sacrifice, and the only good move.' : p.cls === 'great' ? 'The only good move here. Well found.' : p.cls === 'best' ? 'The strongest move in the position.' : 'A solid move. Nothing was clearly better.'} ${esc(safeBody(p.fenBefore, p.uci))}</p>`;
       } else if (p.cls && !mineMove) {
         const best = evals[cur - 1]?.lines?.[0];
         s += `<p class="small">Your opponent's move.${best?.pv?.[0] ? ` Best was <b>${esc(uciToSan(p.fenBefore, best.pv[0]))}</b>.` : ''}</p>`;
         const nb = evals[cur]?.lines?.[0];
-        if (BAD.includes(p.cls) && nb?.pv?.[0]) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Your chance</div><b>${esc(uciToSan(p.fenAfter, nb.pv[0]))}</b> <span class="small">${esc(safeDescribe(p.fenAfter, nb.pv[0]))}</span></div></div>`;
+        if (BAD.includes(p.cls) && nb?.pv?.[0]) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Your chance</div><b>${esc(uciToSan(p.fenAfter, nb.pv[0]))}</b> <span class="small">${esc(safeBody(p.fenAfter, nb.pv[0]))}</span></div></div>`;
       } else if (p.cls === 'inaccuracy' && !x) s += `<p class="small muted">Explaining this move…</p>`;
       else if (!p.cls) s += `<p class="small muted">Stockfish has not reached this move yet.</p>`;
+      s += `<p class="xs faint" style="margin-top:var(--s3)">Tip: move the pieces on the board to try your own ideas. Stockfish checks every move.</p>`;
       el.innerHTML = s;
     }
+    const mistakeCount = t => mine().filter(q => q.explanation?.tags?.includes(t)).length;
+    const safeBody = (f, u) => { try { return describeBody(f, u); } catch { return ''; } };
     const safeDescribe = (f, u) => { try { return describeMove(f, u); } catch { return ''; } };
 
     // ── Run the engine
@@ -289,7 +309,43 @@ export default function gamePage(app, [id]) {
     }
     function nextRetry() { retryI++; if (retryI >= retryQ.length) { stopRetry(); toast('Done. These positions come back in Puzzles, My mistakes.', 3500); } else showRetry(); }
     function stopRetry() { mode = 'review'; cur = rs?.p ? rs.p.i + 1 : cur; moveList(); render(); }
+    // ── Explore: move the pieces yourself, Stockfish judges every move, lines branch like lichess
+    async function explore(mv, fenAfter) {
+      const uci = mv.from + mv.to + (mv.promotion || '');
+      if (!vn && plies[cur]?.uci === uci) { cur++; render(); return; } // same as the game: just step forward
+      const base = vn || vroot(cur);
+      if (!vn && !base.ev && evals[cur]) base.ev = evals[cur];
+      const n = playFrom(base, mv, fenAfter);
+      vn = n; moveList(); render();
+      await analyseNode(n);
+      if (vn === n) render(); moveList(); if (vn) markVar();
+    }
+    function markVar() { $$('.vm', root).forEach(el => el.classList.toggle('cur', el.dataset.n === vn?.id)); scrollInto($('#moves', root), $('.vm.cur', root)); }
+    function renderVar() {
+      const n = vn; const v = n.verdict; const rep = n.ev ? replySan(n) : null;
+      const shapes = [];
+      if (v && ['inaccuracy', 'mistake', 'blunder'].includes(v.cls) && v.bestUci) shapes.push(arrow(v.bestUci, 'paleGreen'));
+      if (rep) shapes.push(arrow(rep.uci, 'paleBlue'));
+      board.set({ fen: n.fen, lastMove: [n.from, n.to], shapes, interactive: true });
+      players(); evalBar(); graph();
+      $$('.mv', root).forEach(el => el.classList.remove('cur')); markVar();
+      const el = $('#coach', root); const c = v ? CLS[v.cls] : null;
+      el.style.setProperty('--c', c?.color || 'var(--line2)');
+      const ev = n.ev?.lines?.[0];
+      let s = `<div class="head">${v ? badge(v.cls, true) : '<div class="spinner"></div>'}<h3>${esc(vLabel(n))} <span class="muted" style="font-weight:500">${v ? verdictText(v.cls) : 'checking'}</span></h3><span class="ev">${ev ? fmtScore(ev) : ''}</span></div>`;
+      s += `<p class="xs muted" style="margin-bottom:var(--s2)">Your own line, not played in the game.</p>`;
+      if (v) {
+        s += `<p class="small">${esc(v.desc)}</p>`;
+        if (['inaccuracy', 'mistake', 'blunder'].includes(v.cls) && v.bestSan) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Better was</div><b>${esc(v.bestSan)}</b> <span class="small">${esc(v.bestDesc)}</span></div></div>`;
+        if (rep) s += `<div class="alt" style="margin-top:var(--s2)"><div class="grow"><div class="k">Best reply</div><b>${esc(rep.san)}</b> <span class="small">${esc(rep.desc)}</span></div></div>`;
+      }
+      s += `<div class="row" style="margin-top:var(--s3)"><button class="btn sm" id="vback">${icon('chevLeft', 'sm')}Back to the game</button>${n.children.length ? '' : '<span class="xs muted">Keep moving pieces to go deeper.</span>'}</div>`;
+      el.innerHTML = s;
+      $('#vback', el).onclick = () => { vn = null; render(); };
+    }
+
     async function onUserMove(mv, fenAfter) {
+      if (mode === 'review') return explore(mv, fenAfter);
       if (mode !== 'retry' || rs.solved) return;
       const p = rs.p; const d = G.deep[p.i].d; const me = p.color;
       const top = winFor(d[0], me);
@@ -307,7 +363,7 @@ export default function gamePage(app, [id]) {
         else { const ans = r.lines[0]?.pv?.[0]; fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>Not quite.${ans ? ` Your opponent would answer <b>${esc(uciToSan(fenAfter, ans))}</b>.` : ''} Try again.</span></div>`; return reset(); }
       }
       rs.solved = true;
-      fb.innerHTML = `<div class="fb ok">${icon('check', 'sm')}<span>${uci === d[0].pv[0] ? 'Best move.' : 'Good move, that works.'} ${esc(safeDescribe(p.fenBefore, uci))}</span></div>`;
+      fb.innerHTML = `<div class="fb ok">${icon('check', 'sm')}<span>${uci === d[0].pv[0] ? 'Best move.' : 'Good move, that works.'} ${esc(safeBody(p.fenBefore, uci))}</span></div>`;
       setNext();
     }
   }

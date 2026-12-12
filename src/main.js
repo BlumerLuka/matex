@@ -1,6 +1,12 @@
 import './styles.css';
 import { $, $$, icon, logo, esc, toast } from './ui.js';
 import games from './pages/games.js';
+import home from './pages/home.js';
+import { SITE_NAME, SITE_TAGLINE } from './config.js';
+document.title = `${SITE_NAME} · ${SITE_TAGLINE}`;
+const foot = document.querySelector('.foot'); if (foot) foot.innerHTML = foot.innerHTML.replace('Matex', SITE_NAME);
+import board from './pages/board.js';
+import train from './pages/train.js';
 import game from './pages/game.js';
 import { learnList, lesson } from './pages/learn.js';
 import { openingList, opening } from './pages/openings.js';
@@ -16,13 +22,13 @@ const NAV = [
   ['games', 'Games', 'games'], ['puzzles', 'Puzzles', 'puzzles'], ['openings', 'Openings', 'openings'],
   ['learn', 'Lessons', 'lessons'], ['stats', 'Stats', 'stats'],
 ];
-const routes = { '': games, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, stats, profile: profilePage };
-const section = n => ({ game: 'games', analyse: 'games', '': 'games', lesson: 'learn', opening: 'openings', plan: 'learn' }[n] ?? n);
+const routes = { '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, stats, profile: profilePage };
+const section = n => ({ game: 'games', analyse: 'games', '': 'home', board: 'home', train: 'home', lesson: 'learn', opening: 'openings', plan: 'learn' }[n] ?? n);
 
 function renderNav() {
   const p = profile();
-  $('#nav').innerHTML = `<a class="brand" href="#/">${logo(28)}<span>Matex</span></a>
-    <div class="links">${NAV.map(([r, label, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${label}</span></a>`).join('')}</div>
+  $('#nav').innerHTML = `<a class="brand" href="#/">${logo(28)}<span>${SITE_NAME}</span></a>
+    <div class="links"><a href="#/" data-r="home" class="only-sm" title="Home">${icon('home')}<span>Home</span></a>${NAV.map(([r, label, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${label}</span></a>`).join('')}</div>
     <a class="me" href="#/profile" data-r="profile" title="Profile">${p.avatar || p.chessAvatar ? `<img src="${esc(p.avatar || p.chessAvatar)}" alt=""/>` : icon('profile')}</a>`;
   markNav();
 }
@@ -42,10 +48,10 @@ function route() {
   const authing = AUTH_RE.test(location.hash);
   const [path, query = ''] = authing ? ['profile'] : location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...rest] = path.split('/');
-  const page = routes[name] || games;
+  const page = routes[name] || home;
   try { cleanup?.(); } catch {}
   engine.cancelAll();
-  const app = $('#app'); app.innerHTML = ''; app.className = 'page-' + (section(name) || 'games');
+  const app = $('#app'); app.innerHTML = ''; app.className = 'page-' + (section(name) || 'home');
   markNav();
   cleanup = page(app, rest.map(decodeURIComponent), new URLSearchParams(query)) || null;
   window.scrollTo(0, 0);
@@ -61,3 +67,14 @@ initSync().then(() => {
   if (location.hash !== '#/profile') location.hash = '#/profile';
   if (err) setTimeout(() => toast(err.replace(/\+/g, ' ')), 300);
 });
+
+// Hide the floating nav while scrolling down, bring it back when scrolling up or near the top.
+let lastY = 0;
+window.addEventListener('scroll', () => {
+  const y = window.scrollY, wrap = document.querySelector('.nav-wrap');
+  if (!wrap) return;
+  if (y < 80 || y < lastY - 4) wrap.classList.remove('away');
+  else if (y > lastY + 4) wrap.classList.add('away');
+  lastY = y;
+}, { passive: true });
+window.addEventListener('hashchange', () => document.querySelector('.nav-wrap')?.classList.remove('away'));

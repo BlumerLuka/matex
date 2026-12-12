@@ -6,6 +6,7 @@ import { explain, motifs } from './explain.js';
 import { bookIndex } from './openings-db.js';
 import { store } from './store.js';
 import { addToDeck } from './srs.js';
+import { logActivity } from './activity.js';
 
 export const VERSION = 4;
 export const PASS = {
@@ -107,9 +108,11 @@ export async function runAnalysis(G, { id, quick = false, onStep = () => {}, onE
   let cached = store.get(key);
   if (cached?.v !== VERSION || cached.n !== fens.length) cached = null;
   if (cached && quick === false && !cached.full) cached = { ...cached, deep: {} };
-  const evals = cached?.evals || new Array(fens.length).fill(null);
+  // Fill G.evals in place: the page holds a reference to this array (eval bar, graph, explore).
+  const evals = G.evals || (G.evals = new Array(fens.length).fill(null));
+  if (cached?.evals) cached.evals.forEach((e, k) => { evals[k] = e; });
   const deep = cached?.deep || {};
-  G.evals = evals; G.deep = deep;
+  G.deep = deep;
   for (let k = 0; k < fens.length; k++) {
     if (!alive()) throw new Error('cancelled');
     if (!evals[k]) evals[k] = await evalPosition(fens[k], quick ? PASS.quick : PASS.full);
@@ -156,6 +159,7 @@ export function saveSummary(G, game) {
     date: H.Date, t: game.endTime || Date.parse((H.UTCDate || H.Date || '').replace(/\./g, '-')) || Date.now(), tc: game.timeClass || '', opening: openingTitle,
     opp: userColor === 'w' ? H.Black : H.White, url: game.url, at: Date.now(), full: !!plies.find(p => p.explanation),
   };
+  if (sum.full && !store.get('analysed', {})[game.id]?.full) logActivity('gm');
   store.update('analysed', {}, all => { all[game.id] = { ...(all[game.id] || {}), ...sum, reasons: all[game.id]?.reasons, full: sum.full || all[game.id]?.full }; return all; });
   // mistakes deck
   if (G.deep) for (const p of mine.filter(p => BAD.includes(p.cls) && G.deep[p.i])) {

@@ -1,3 +1,7 @@
+// Site name: change these two lines to rename the site (tab title, logo text, footer).
+export const SITE_NAME = 'Matex';
+export const SITE_TAGLINE = 'Chess trainer';
+
 // Accounts: Supabase project URL and the public "publishable" key, for email + password login
 // with progress sync. This key is meant to be public; row level security in the database keeps
 // every user's data private. Setup: see ACCOUNTS.md.

@@ -10,8 +10,12 @@ import { store } from '../lib/store.js';
 import { schedule } from '../lib/srs.js';
 import { buildTree, pathOf, keyOf, moverOf, nodeByKey, drillPositions, numbered, miniBoard, commonPrefixFen } from '../lib/optree.js';
 import { describeMove } from '../lib/explain.js';
+import { logActivity } from '../lib/activity.js';
 
 const REC = ['italian', 'london', 'caro-kann', 'pirc', 'qgd', 'slav'];
+// Top level: what the world's best play. Club: practical choices that score well up to 2000 with less theory.
+const TOP = ['ruy-lopez', 'italian', 'queens-gambit', 'catalan', 'english', 'najdorf', 'berlin', 'petroff', 'sicilian', 'caro-kann', 'qgd', 'slav', 'nimzo-indian', 'queens-indian', 'grunfeld', 'e5-black', 'kings-indian', 'french'];
+const tier = o => (o.custom ? 'own' : TOP.includes(o.id) ? 'top' : 'club');
 const custom = () => store.get('customOpenings', []);
 const allOpenings = () => [...OPENINGS, ...custom()];
 const findOpening = id => openingById(id) || custom().find(o => o.id === id);
@@ -23,17 +27,22 @@ export function openingList(app) {
   const groups = [
     ['Openings for White', o => o.side === 'white'],
     ['Black against 1.e4', o => o.side === 'black' && /e4/.test(o.vs || '')],
-    ['Black against 1.d4 and the London', o => o.side === 'black' && !/e4/.test(o.vs || '')],
+    ['Black against 1.d4 and the London', o => o.side === 'black' && !/e4|c4|Nf3/.test(o.vs || '')],
+    ['Black against 1.c4 and 1.Nf3', o => o.side === 'black' && !/e4/.test(o.vs || '') && /c4|Nf3/.test(o.vs || '')],
   ];
+  let lvl = store.get('opTier', 'all');
   html(app, `<div class="ph"><div><h1>Openings</h1><p class="sub">Pick one opening for White, one answer to 1.e4 and one to 1.d4. Learn why every move is played, then practise until the moves are automatic. Below 2000 that is all you need.</p></div>
     <div class="actions"><button class="btn" id="addbtn">${icon('plus', 'sm')}Add your own</button></div></div>
     <div class="card hidden stack" id="addbox" style="margin-bottom:var(--s4)"><h3>Add your own opening</h3><p class="small muted">One line per row, for example <span class="mono">1. e4 e5 2. Nf3 Nc6 3. Bc4 {why this move}</span>. You get the same Learn, Practice and Variations tools.</p>
       <div class="grid g3"><div class="field"><label>Name</label><input class="input" id="cname" placeholder="e.g. My Sicilian"/></div><div class="field"><label>You play</label>${seg('cside', [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }], 'white', 'wide')}</div><div class="field"><label>Lichess name ${tip('Optional. Used to list all named variations, e.g. Sicilian Defense: Dragon Variation.')}</label><input class="input" id="cprefix" placeholder="Optional"/></div></div>
       <div class="field"><label>Lines</label><textarea class="input" id="clines" placeholder="1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6"></textarea></div>
       <div class="row"><button class="btn pri" id="cadd">Add opening</button><span id="cerr" class="small bad"></span></div></div>
-    ${groups.map(([t, f]) => { const os = allOpenings().filter(f); return os.length ? `<div class="sec-title"><h2>${t}</h2></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${os.map(card).join('')}</div>` : ''; }).join('')}`);
+    <div class="row" style="margin-bottom:var(--s2)">${seg('tier', [{ value: 'all', label: 'All' }, { value: 'top', label: 'Top level' }, { value: 'club', label: 'Club level' }], lvl)}<span class="xs muted">Top level: what the best players use. Club level: simpler setups that score well up to 2000.</span></div>
+    <div id="ogroups"></div>`);
+  const drawGroups = () => { $('#ogroups', app).innerHTML = groups.map(([t, f]) => { const os = allOpenings().filter(f).filter(o => lvl === 'all' || tier(o) === lvl || tier(o) === 'own'); return os.length ? `<div class="sec-title"><h2>${t}</h2></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${os.map(card).join('')}</div>` : ''; }).join(''); };
+  drawGroups();
   let cside = 'white';
-  bindSegs(app, (k, v) => { cside = v; });
+  bindSegs(app, (k, v) => { if (k === 'tier') { lvl = v; store.set('opTier', v); drawGroups(); } else cside = v; });
   $('#addbtn', app).onclick = () => $('#addbox', app).classList.toggle('hidden');
   $('#cadd', app).onclick = () => {
     const name = $('#cname', app).value.trim(); const rows = $('#clines', app).value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -48,6 +57,7 @@ export function openingList(app) {
     return `<a class="card lcard" href="#/opening/${encodeURIComponent(o.id)}" style="gap:var(--s3)">
       <div style="pointer-events:none">${miniBoard(commonPrefixFen(t.lines), o.side)}</div>
       <div class="row between nw"><span class="t">${esc(o.name)}</span>${REC.includes(o.id) ? '<span class="tag acc">Good first pick</span>' : ''}</div>
+      <div class="row" style="gap:6px">${tier(o) === 'top' ? '<span class="tag">Top level</span>' : tier(o) === 'club' ? '<span class="tag good">Club level</span>' : '<span class="tag">Your own</span>'}<span class="xs muted">vs ${esc(o.vs === 'all' ? 'anything' : o.vs || '')}</span></div>
       <span class="d">${esc(o.style || '')} · ${esc(o.difficulty || '')} · ${plural((o.lines || []).length, 'line')}</span>
       <div class="stack sm" style="margin-top:auto"><div class="row between xs muted"><span>Moves you know</span><span>${k}/${n}</span></div><div class="progress good"><div style="width:${n ? (k / n) * 100 : 0}%"></div></div></div></a>`;
   }
@@ -212,7 +222,7 @@ export function opening(app, [id], q) {
         if (k >= mv.length) finish();
       };
       const finish = () => {
-        if (done) return; done = true;
+        if (done) return; done = true; logActivity('op');
         store.update('opSrs', {}, all => { const x = all[o.id] || {}; x[l.name] = schedule(x[l.name] || {}, mistakes === 0); all[o.id] = x; return all; });
         store.update('opPos', {}, all => { const x = all[o.id] || {}; let n = root; for (const m of mv) { if (n.ply % 2 === (meW ? 0 : 1)) { const key = keyOf(n); x[key] = schedule(x[key] || {}, mistakes === 0); } n = n.children.find(c => c.san === m.san); if (!n) break; } all[o.id] = x; return all; });
         fb(mistakes ? `Line finished with ${plural(mistakes, 'mistake')}. It comes back soon.` : 'Perfect. This line comes back in a few days.', mistakes ? 'bad' : 'ok');
@@ -256,7 +266,7 @@ export function opening(app, [id], q) {
       const names = [...new Set(n.lines.map(l => l.name))];
       $('#otop', app).innerHTML = `From <b style="color:var(--text)">${esc(names[0])}</b>${names.length > 1 ? ` and ${names.length - 1} more` : ''}`;
       const fb = (t, c) => { $('#fb', pp).innerHTML = fbHtml(t, c); };
-      const record = ok => store.update('opPos', {}, a => { const x = a[o.id] || {}; x[keyOf(n)] = schedule(x[keyOf(n)] || {}, ok); a[o.id] = x; return a; });
+      const record = ok => logActivity('op') || store.update('opPos', {}, a => { const x = a[o.id] || {}; x[keyOf(n)] = schedule(x[keyOf(n)] || {}, ok); a[o.id] = x; return a; });
       const reveal = () => { $('#dcom', pp).innerHTML = answers.map(c => `<p class="small" style="margin-bottom:var(--s2)"><b class="mono">${esc(c.san)}</b> ${esc(c.comment || '')}</p>`).join(''); };
       $('#fshow', pp).onclick = () => { if (solved) return; solved = true; record(false); board.set({ fen: n.fen, lastMove: n.san ? [n.from, n.to] : undefined, shapes: answers.map(c => arrow(c.from + c.to)) }); fb(`The move is <b>${esc(answers.map(c => c.san).join(' or '))}</b>. It comes back soon.`); reveal(); };
       $('#fnext', pp).onclick = () => { sub = findMove(); };

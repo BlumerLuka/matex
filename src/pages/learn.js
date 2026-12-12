@@ -4,11 +4,19 @@ import { createBoard, colorOf, arrow } from '../lib/board.js';
 import { parseLine, START_FEN } from '../lib/line.js';
 import { lineBox } from '../lib/linebox.js';
 import { LESSONS, CATS, lessonById } from '../lib/lessons.js';
+import { miniBoard } from '../lib/optree.js';
 import { THEME_NAMES } from './puzzles.js';
 import { store } from '../lib/store.js';
+import { logActivity } from '../lib/activity.js';
 
 const LV = ['Core', 'Club', 'Advanced'];
 const LV_TIP = { Core: 'Up to 1600', Club: '1600 to 1800', Advanced: '1800 to 2000' };
+
+const coverFen = l => { const f = l.cover || l.steps.find(s => s.fen)?.fen; return f === 'start' ? START_FEN : f; };
+const coverSide = l => (l.steps.find(s => s.fen)?.orientation || ((coverFen(l) || '').split(' ')[1] === 'b' ? 'black' : 'white'));
+const CALLOUT = { rule: ['Rule', 'book'], tip: ['Tip', 'bulb'], mistake: ['Common mistake', 'info'] };
+const callout = c => c ? `<div class="callout ${c.kind}">${icon(CALLOUT[c.kind]?.[1] || 'info', 'sm')}<div><b>${CALLOUT[c.kind]?.[0] || 'Note'}</b><span>${esc(c.text)}</span></div></div>` : '';
+const shapesOf = st => [...(st.arrows || []).map(a => ({ orig: a[0], dest: a[1], brush: a[2] || 'green' })), ...(st.marks || []).map(m => ({ orig: m, brush: 'yellow' }))];
 
 export function learnList(app) {
   const done = store.get('lessonsDone', {});
@@ -21,7 +29,7 @@ export function learnList(app) {
       const k = ls.filter(l => done[l.id]).length;
       return `<div class="sec-title"><h2>${esc(c.title)}</h2><span class="muted">${esc(c.blurb)} · ${k}/${ls.length} done</span></div>
         <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${ls.map(l => `
-        <a class="card lcard ${done[l.id] ? 'done' : ''}" href="#/lesson/${l.id}"><span class="t">${esc(l.title)}</span><span class="d">${esc(l.summary)}</span>
+        <a class="card lcard ${done[l.id] ? 'done' : ''}" href="#/lesson/${l.id}">${coverFen(l) ? `<div class="lcover">${miniBoard(coverFen(l), coverSide(l))}</div>` : ''}<span class="t">${esc(l.title)}</span><span class="d">${esc(l.summary)}</span>
           <span class="meta"><span class="tag" title="${LV_TIP[l.level] || ''}">${esc(l.level)}</span><span class="xs muted">${plural(l.steps.length, 'step')}</span>${done[l.id] ? `<span class="tag good" style="margin-left:auto">${icon('check', 'sm')}Done</span>` : ''}</span></a>`).join('')}</div>`;
     }).join('')}`);
 }
@@ -54,23 +62,25 @@ export function lesson(app, [id]) {
     const st = l.steps[s];
     stepsDone.add(s);
     $('#stitle', app).textContent = st.title || (st.quiz ? 'Your turn' : '');
-    $('#stext', app).innerHTML = st.text || '';
+    $('#stext', app).innerHTML = (st.text || '') + callout(st.callout) + (s === N - 1 && l.keyPoints?.length ? remember(l) : '');
     $('#sline', app).innerHTML = '';
     $('#snext', app).innerHTML = `${s === N - 1 ? 'Practice' : 'Next step'}${icon('chevRight', 'sm')}`;
-    if (!st.fen) { board.set({ fen: START_FEN, orientation: 'white' }); $('#bcol', app).style.opacity = '.35'; return; }
+    if (!st.fen) { board.set({ fen: coverFen(l) || START_FEN, orientation: coverSide(l) }); $('#bcol', app).style.opacity = '.35'; return; }
     $('#bcol', app).style.opacity = '';
     const fen = st.fen === 'start' ? START_FEN : st.fen;
     const orientation = st.orientation || colorOf(fen);
     if (st.quiz) quiz = makeQuiz(board, $('#sline', app), fen, parseLine(fen, st.quiz).moves, orientation);
-    else if (st.moves) { const { moves, intro } = parseLine(fen, st.moves); box = lineBox($('#sline', app), board, { fen, moves, intro, arrows: st.arrows || [], orientation }); }
-    else board.set({ fen, orientation, shapes: (st.arrows || []).map(a => ({ orig: a[0], dest: a[1], brush: a[2] || 'green' })) });
+    else if (st.moves) { const { moves, intro } = parseLine(fen, st.moves); box = lineBox($('#sline', app), board, { fen, moves, intro, arrows: st.arrows || [], marks: st.marks || [], orientation }); }
+    else board.set({ fen, orientation, shapes: shapesOf(st) });
   }
+  function remember(l) { return `<div class="remember"><div class="k">${icon('check', 'sm')}Remember</div><ul>${l.keyPoints.map(k => `<li>${esc(k)}</li>`).join('')}</ul></div>`; }
   function practice() {
+    if (!store.get('lessonsDone', {})[l.id]) logActivity('ls');
     store.update('lessonsDone', {}, d => { d[l.id] = Date.now(); return d; });
     $('#bcol', app).style.opacity = '.35';
     $('#stitle', app).textContent = 'Lesson done. Now practise it';
     const th = (l.puzzleThemes || []).filter(t => THEME_NAMES[t]);
-    $('#stext', app).innerHTML = `<p>Lock the pattern in with real puzzles from games. Ten in a row is a good start.</p>
+    $('#stext', app).innerHTML = `${l.keyPoints?.length ? remember(l) : ''}<p>Lock the pattern in with real puzzles from games. Ten in a row is a good start.</p>
       <div class="row" style="margin-top:var(--s3)">${th.map(t => `<a class="btn" href="#/puzzles?theme=${t}">${icon('puzzles', 'sm')}${esc(THEME_NAMES[t])} puzzles</a>`).join('') || `<a class="btn" href="#/puzzles">${icon('puzzles', 'sm')}Mixed puzzles</a>`}</div>
       ${nextL ? `<p style="margin-top:var(--s4)">Next lesson: <a href="#/lesson/${nextL.id}">${esc(nextL.title)}</a></p>` : ''}`;
     $('#sline', app).innerHTML = '';

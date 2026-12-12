@@ -1,7 +1,7 @@
 // Step-through viewer for a commented line on a board.
 import { $, $$, esc, icon, scrollInto } from '../ui.js';
 import { sanLine } from './board.js';
-export function lineBox(el, board, { fen, moves, intro = '', arrows = [], orientation }) {
+export function lineBox(el, board, { fen, moves, intro = '', arrows = [], marks = [], orientation }) {
   let i = 0;
   const start = fen;
   const numbered = sanLine(start, moves.map(m => m.san)).split(' ');
@@ -12,7 +12,7 @@ export function lineBox(el, board, { fen, moves, intro = '', arrows = [], orient
     <div class="row"><button class="btn" data-a="first" title="Start">${icon('first')}</button><button class="btn" data-a="prev" title="Back">${icon('chevLeft')}</button><button class="btn pri" data-a="next">Next move${icon('chevRight', 'sm')}</button><button class="btn" data-a="last" title="End">${icon('last')}</button></div>`;
   const show = () => {
     const m = moves[i - 1];
-    board.set({ fen: i ? m.fen : start, lastMove: m ? [m.from, m.to] : undefined, orientation, shapes: i === 0 ? arrows.map(a => ({ orig: a[0], dest: a[1], brush: a[2] || 'green' })) : [] });
+    board.set({ fen: i ? m.fen : start, lastMove: m ? [m.from, m.to] : undefined, orientation, shapes: i === 0 ? [...arrows.map(a => ({ orig: a[0], dest: a[1], brush: a[2] || 'green' })), ...marks.map(m => ({ orig: m, brush: 'yellow' }))] : [] });
     $$('.line-moves span', el).forEach(s => { const j = +s.dataset.j; s.className = j === i ? 'cur' : j < i ? 'past' : 'future'; });
     const cur = $('.line-moves .cur', el); if (cur) scrollInto($('.line-moves', el), cur);
     $('.comment', el).innerHTML = i === 0 ? (intro ? esc(intro) : '<span class="muted">Press Next move, or the right arrow key, to play through the moves.</span>') : m.comment ? esc(m.comment) : '';

@@ -23,7 +23,17 @@ export function createBoard(el, { orientation = 'white', onMove } = {}) {
     highlight: { lastMove: true, check: true },
     movable: { free: false, color: undefined, showDests: true },
     premovable: { enabled: false },
-    drawable: { enabled: true, visible: true },
+    drawable: { enabled: true, visible: true, brushes: {
+      green: { key: 'g', color: '#5fb36b', opacity: 0.85, lineWidth: 9 },
+      red: { key: 'r', color: '#e5534b', opacity: 0.85, lineWidth: 9 },
+      blue: { key: 'b', color: '#5b8fd6', opacity: 0.85, lineWidth: 9 },
+      yellow: { key: 'y', color: '#e3a33b', opacity: 0.85, lineWidth: 9 },
+      paleBlue: { key: 'pb', color: '#5b8fd6', opacity: 0.45, lineWidth: 7 },
+      paleGreen: { key: 'pg', color: '#5fb36b', opacity: 0.45, lineWidth: 7 },
+      paleRed: { key: 'pr', color: '#e5534b', opacity: 0.45, lineWidth: 7 },
+      paleGrey: { key: 'pgr', color: '#9aa3ae', opacity: 0.4, lineWidth: 7 },
+      purple: { key: 'm', color: '#a67fd6', opacity: 0.85, lineWidth: 9 },
+    } },
   });
   cg.set({ movable: { events: { after: (from, to) => {
     const c = new Chess(fen); let mv;

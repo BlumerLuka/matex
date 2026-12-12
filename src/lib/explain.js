@@ -114,12 +114,16 @@ export function motifs(fen, uci) {
 const an = n => (/^[aeiou]/.test(n) ? 'an ' : 'a ') + n;
 const pieceList = arr => arr.map(t => `${t.type === 'k' ? 'king' : NAME[t.type]}`).join(' and ');
 
-// One-line description of why a move is good
-export function describeMove(fen, uci) {
+// One-line description of why a move is good: "Nxe5 takes a knight ..."
+export function describeMove(fen, uci) { const d = moveBody(fen, uci); return d ? `${d.san} ${d.body}` : ''; }
+// Same without the move itself, for places that already show the move: "Takes a knight ..."
+export function describeBody(fen, uci) { const d = moveBody(fen, uci); if (!d) return ''; const t = d.body.startsWith('is ') ? d.body.slice(3) : d.body; return t[0].toUpperCase() + t.slice(1); }
+function moveBody(fen, uci) {
   const { tags, info } = motifs(fen, uci);
-  if (!info) return '';
+  if (!info) return null;
+  const r = body => ({ san: info.san, body });
   const bits = [];
-  if (tags.includes('mate')) return `${info.san} is checkmate.`;
+  if (tags.includes('mate')) return r('is checkmate.');
   if (tags.includes('free-capture')) bits.push(`takes ${an(NAME[info.captured])} that was not properly defended`);
   else if (tags.includes('capture')) bits.push(`captures ${an(NAME[info.captured])}`);
   if (tags.includes('fork')) bits.push(`attacks your opponent's ${pieceList(info.forked)} at the same time (a fork)`);
@@ -135,15 +139,31 @@ export function describeMove(fen, uci) {
   if (tags.includes('centralise') && !tags.includes('develops') && bits.length < 2) bits.push('puts the piece on a strong central square');
   if (tags.includes('open-file') && bits.length < 2) bits.push('puts the rook on an open file');
   if (tags.includes('threat') && bits.length < 2) bits.push(`attacks the ${NAME[info.threat.type]} on ${info.threat.sq}`);
-  if (!bits.length) return `${info.san} is a quiet improving move.`;
-  return `${info.san} ${bits.slice(0, 2).join(' and ')}.`;
+  if (!bits.length) return r('is a quiet improving move.');
+  return r(`${bits.slice(0, 2).join(' and ')}.`);
 }
+
+// What the opponent threatens in this position if it were their move: the best capture that wins material.
+export function opponentThreat(fen, me) {
+  const parts = fen.split(' '); parts[1] = me === 'w' ? 'b' : 'w'; parts[3] = '-';
+  let c; try { c = new Chess(parts.join(' ')); } catch { return null; }
+  let best = null;
+  for (const m of c.moves({ verbose: true })) {
+    if (m.san.includes('#')) return { uci: m.from + m.to, san: m.san, text: `${m.san} would be checkmate` };
+    if (!m.captured) continue;
+    const gain = VAL[m.captured] - (isHanging(c, m.to) || !defendedAfter(c, m) ? 0 : VAL[m.piece]);
+    if (gain >= 1 && (!best || gain > best.gain)) best = { uci: m.from + m.to, san: m.san, gain, text: `${m.san} would win ${an(NAME[m.captured])}` };
+  }
+  return best;
+}
+function defendedAfter(c, m) { const x = new Chess(c.fen()); x.move(m.san); return x.moves({ verbose: true }).some(r => r.to === m.to); }
 
 // Coaching labels used across the site (games log, takeaways, puzzle links)
 export const TAGS = {
   'hung-piece': { label: 'Left a piece hanging', themes: ['hangingPiece'], lesson: ['hanging', 'counting'], tip: 'Before you let go of the piece: is it defended, and is everything it was defending still defended?' },
   'allowed-tactic': { label: 'Walked into a tactic', themes: ['fork', 'pin', 'skewer', 'discoveredAttack'], lesson: ['blunder check', 'blunder'], tip: 'Blunder check: after your move, list every check, capture and threat your opponent has.' },
   'allowed-mate': { label: 'Allowed a mating attack', themes: ['mateIn2', 'mateIn3', 'backRankMate'], lesson: ['back-rank', 'back rank', 'mating'], tip: 'When your king has few defenders, look at every check your opponent has, even "impossible" sacrifices.' },
+  'missed-threat': { label: 'Missed their threat', themes: ['hangingPiece', 'defensiveMove'], lesson: ['blunder check', 'threat', 'hanging'], tip: 'Every move, first ask: what does their last move want? What can they take or check next move?' },
   'missed-mate': { label: 'Missed a checkmate', themes: ['mateIn1', 'mateIn2', 'mateIn3'], lesson: ['mating', 'mate'], tip: 'Always look at all your checks first. Checks are the most forcing moves.' },
   'missed-win': { label: 'Missed winning material', themes: ['hangingPiece', 'fork', 'pin'], lesson: ['fork', 'hanging'], tip: 'Start every move with: what did my opponent\'s last move leave undefended? Then look at all captures.' },
   'king-safety': { label: 'Weakened your king', themes: ['kingsideAttack', 'exposedKing'], lesson: ['king safety', 'castled king', 'king'], tip: 'Pawns in front of your castled king cannot go back. Only push them for a clear reason.' },
@@ -209,7 +229,7 @@ export function explain(p) {
     const bestSan = pvToSan(p.fenBefore, best.pv, 8);
     const bestMate = best.mate !== undefined && best.mate !== null && (me === 'w' ? best.mate > 0 : best.mate < 0);
     const gain = materialSwing(p.fenBefore, best.pv, me);
-    out.better = { uci: bestUci, san: bestSan[0], line: sanLine(p.fenBefore, bestSan), desc: describeMove(p.fenBefore, bestUci) };
+    out.better = { uci: bestUci, san: bestSan[0], line: sanLine(p.fenBefore, bestSan), desc: describeBody(p.fenBefore, bestUci) };
     if (bestMate) {
       out.tags.push('missed-mate');
       out.headline = out.headline || `Missed mate in ${Math.abs(best.mate)}`;
@@ -218,7 +238,7 @@ export function explain(p) {
       out.tags.push('missed-win');
       const what = gain >= 8 ? 'the queen' : gain >= 4 ? 'a rook\'s worth of material' : gain >= 2.5 ? 'a piece' : 'material';
       out.headline = out.headline || `Missed a chance to win ${what}`;
-      out.why.push(`${bestSan[0]} would have won ${what}. ${out.better.desc}`);
+      out.why.push(`${bestSan[0]} would have won ${what}: ${describeBody(p.fenBefore, bestUci).toLowerCase()}`);
     }
 
     // 3. Practical alternative: a move almost as good that a human finds without deep calculation
@@ -228,13 +248,20 @@ export function explain(p) {
     const shallowTop = (p.shallow || []).slice(0, 2).map(l => l.pv[0]);
     const findable = good.find(l => shallowTop.includes(l.pv[0]));
     if (findable && findable.pv[0] !== bestUci) {
-      out.practical = { uci: findable.pv[0], san: pvToSan(p.fenBefore, findable.pv, 1)[0], desc: describeMove(p.fenBefore, findable.pv[0]),
+      out.practical = { uci: findable.pv[0], san: pvToSan(p.fenBefore, findable.pv, 1)[0], desc: describeBody(p.fenBefore, findable.pv[0]),
         note: `The engine's first choice ${bestSan[0]} needs deeper calculation. This one is almost as good and much easier to find.` };
     } else if (findable) {
       out.practical = { uci: bestUci, san: bestSan[0], desc: out.better.desc, note: 'This is a natural move you can find with a normal blunder check.' };
     } else {
       out.practical = { uci: bestUci, san: bestSan[0], desc: out.better.desc, note: 'This one is hard: it needs calculation a few moves deep. Focus on the idea, not the exact line.' };
     }
+  }
+
+  // 3b. Did you miss their threat? (they could already win something before your move, and your move did not stop it)
+  const thr = opponentThreat(p.fenBefore, me);
+  if (thr && ref?.pv?.[0] === thr.uci) {
+    out.why.unshift(`Before your move, your opponent already threatened something: ${thr.text}. Your move did not deal with it.`);
+    out.threat = thr; if (!out.tags.includes('allowed-mate')) out.tags.unshift('missed-threat');
   }
 
   // 4. No tactic found: positional explanation
@@ -271,5 +298,6 @@ export function explain(p) {
   if (p.phase === 'endgame' && !out.tags.includes('endgame')) out.tags.push('endgame');
   out.tags = [...new Set(out.tags)];
   out.tip = TAGS[out.tags[0]]?.tip;
+  out.focus = TAGS[out.tags[0]]?.label;
   return out;
 }

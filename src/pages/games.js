@@ -6,6 +6,9 @@ import { username } from '../lib/profile.js';
 
 export const rememberGame = r => { try { sessionStorage.setItem('g:' + r.id, JSON.stringify({ pgn: r.pgn, url: r.url, tc: r.tc, end: r.end })); } catch {} };
 
+const HOW = { checkmated: 'Checkmate', resigned: 'Resigned', timeout: 'On time', abandoned: 'Abandoned', agreed: 'Agreed', repetition: 'Repetition', stalemate: 'Stalemate', insufficient: 'No material', timevsinsufficient: 'Time, no material', '50move': '50 moves' };
+const shortOpening = o => (o || '').replace(/-/g, ' ').replace(/\s+\d.*$/, '').replace(/ (Variation|Defense|Opening|Game|Attack)$/, m => m) || '';
+
 export default function games(app) {
   const user = username();
   let tc = store.get('gl:tc', 'all'), res = 'all', favOnly = false;
@@ -66,7 +69,7 @@ export default function games(app) {
     const list = rows.filter(r => (tc === 'all' || r.tc === tc) && (res === 'all' || r.res === res) && (!favOnly || favs[r.id]));
     $('#count', body).textContent = `${list.length} games${nextArc >= 0 ? ' loaded' : ''}`;
     if (!list.length) $('#list', body).innerHTML = empty('games', 'No games match', favOnly ? 'Star a game to keep it in Favourites.' : 'Try another filter or load older games.');
-    else $('#list', body).innerHTML = `<table class="glist"><thead><tr><th></th><th>Players</th><th>Result</th><th>Accuracy ${''}</th><th class="hide-sm">Moves</th><th class="hide-sm">Date</th><th></th></tr></thead><tbody>${list.map(r => rowHtml(r, favs, an)).join('')}</tbody></table>`;
+    else $('#list', body).innerHTML = `<table class="glist"><colgroup><col style="width:40px"/><col style="width:28%"/><col style="width:112px"/><col style="width:96px"/><col class="hide-sm"/><col class="hide-sm" style="width:58px"/><col class="hide-sm" style="width:84px"/><col style="width:44px"/></colgroup><thead><tr><th></th><th>Players</th><th>Result</th><th>Accuracy</th><th class="hide-sm">Opening</th><th class="hide-sm r">Moves</th><th class="hide-sm r">Date</th><th></th></tr></thead><tbody>${list.map(r => rowHtml(r, favs, an)).join('')}</tbody></table>`;
     $$('tbody tr', body).forEach(tr => tr.addEventListener('click', e => {
       const r = rows.find(x => x.id === tr.dataset.id);
       if (e.target.closest('.star')) { e.stopPropagation(); store.update('favs', {}, f => { if (f[r.id]) delete f[r.id]; else f[r.id] = Date.now(); return f; }); render(); return; }
@@ -88,10 +91,11 @@ export default function games(app) {
     const resLabel = { w: 'Won', l: 'Lost', d: 'Draw' }[r.res];
     return `<tr data-id="${r.id}"><td class="tc" title="${esc(r.tc)}">${tcIcon(r.tc)}</td>
       <td><div class="pl">${pl(r.white, true, r.meW)}${pl(r.black, false, !r.meW)}</div></td>
-      <td><span class="res ${r.res}">${resLabel}</span></td>
-      <td>${me != null ? `<div class="acc"><div class="me">${(+me).toFixed(1)}</div><div class="op">${op != null ? (+op).toFixed(1) : ''}</div></div>` : `<span class="btn pri sm">${icon('analyse', 'sm')}Analyse</span>`}</td>
-      <td class="hide-sm mono muted">${r.moves}</td>
-      <td class="hide-sm muted nowrap">${fmtDate(r.end, { day: 'numeric', month: 'short', ...(new Date(r.end).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}</td>
+      <td><span class="res ${r.res}">${resLabel}</span>${HOW[r.how] ? `<div class="xs muted" style="margin-top:3px">${HOW[r.how]}</div>` : ''}</td>
+      <td>${me != null ? `<div class="acc"><div class="me">${(+me).toFixed(1)}</div><div class="op">${op != null ? (+op).toFixed(1) : ''}</div></div>` : `<span class="btn sm">Review</span>`}</td>
+      <td class="hide-sm small muted ell" title="${esc(r.opening || '')}">${esc(shortOpening(r.opening))}</td>
+      <td class="hide-sm mono muted r">${r.moves}</td>
+      <td class="hide-sm muted nowrap r">${fmtDate(r.end, { day: 'numeric', month: 'short', ...(new Date(r.end).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}</td>
       <td class="r"><button class="star ${favs[r.id] ? 'on' : ''}" title="Favourite">${icon('star', 'sm')}</button></td></tr>`;
   }
   return () => { alive = false; };

@@ -2,6 +2,7 @@
 // Core = must know below 1600, Club = 1600-1800, Advanced = 1800-2000.
 // Every quiz was checked with Stockfish: the moves you must find are the only winning (or drawing) moves,
 // or clearly the fastest in a forced mate.
+// Optional fields: keyPoints (Remember card), cover (card picture), step marks, coloured arrows, callout.
 export default [
   // ───────────────────────────── CORE ─────────────────────────────
   {
@@ -11,21 +12,28 @@ export default [
     level: 'Core',
     summary: 'Activate the king, push passed pawns, trade pieces (not pawns) when ahead.',
     puzzleThemes: ['endgame', 'pawnEndgame', 'advancedPawn'],
+    keyPoints: [
+      'The king is a fighting piece: bring it to the centre.',
+      'Passed pawns must be pushed.',
+      'Ahead in material: trade pieces, not pawns.',
+    ],
+    cover: '8/5k2/8/1P6/4K1p1/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The endgame is a different game. With the queens gone, there is no mating attack to fear, so the <b>king becomes a fighting piece</b>. March it to the centre or towards the pawns.</p><p>Three more rules cover most practical endgames: <b>passed pawns must be pushed</b>, <b>when you are ahead, trade pieces, not pawns</b>, and <b>count before you calculate</b> (how many moves does each pawn need to promote?).</p>',
-      },
-      {
-        title: 'Why trading helps the side that is ahead',
-        text: '<p>Every trade makes your extra pawn count more. With rooks on, Black can attack pawns and give checks. Trade the rooks and the extra pawn becomes a simple race that Black cannot win. The side that is behind wants the opposite: keep pieces on and look for activity.</p><p>Do not trade pawns when you are ahead: with no pawns left, an extra piece is often not enough to win.</p>',
+        title: 'The king joins in',
+        text: '<p>With the queens gone there is no mating attack to fear, so <b>the king becomes a fighting piece</b>. March it to the centre or towards the pawns.</p><p>And <b>passed pawns must be pushed</b>: the a-pawn will drag the black king away.</p>',
+        fen: '3k4/5ppp/8/8/8/8/P4PPP/6K1 w - - 0 1',
+        orientation: 'white',
+        arrows: [['g1', 'e3', 'green'], ['a2', 'a5', 'green']],
+        callout: { kind: 'tip', text: 'Count before you calculate: how many moves does each pawn need to promote?' },
       },
       {
         title: 'Your turn: trade into a won pawn ending',
-        text: '<p>White to move. White is a pawn up with an outside passed pawn on the a-file. What is the cleanest way to win?</p>',
+        text: '<p>White to move, a pawn up with an outside passed a-pawn. With rooks on, Black can attack pawns and give checks. What is the cleanest way to win?</p>',
         fen: '3r4/4kppp/8/8/8/8/P4PPP/3R2K1 w - - 0 1',
         orientation: 'white',
         quiz: '1. Rxd8 {Trade the last pieces. The pawn ending is easily won: the a-pawn drags the Black king away and White eats the kingside.} 1... Kxd8',
+        callout: { kind: 'rule', text: 'Ahead in material, trade pieces but not pawns: with no pawns left, an extra piece is often not enough to win.' },
       },
       {
         title: 'Your turn: push the passed pawn',
@@ -33,10 +41,6 @@ export default [
         fen: '8/5k2/8/1P6/4K1p1/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. b6 {Both pawns need three moves, White moves first, and the Black king is outside the square. White queens first and the new queen stops the g-pawn. Kf4 only draws.} 1... Ke6 2. b7',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Activate your king, push your passed pawns, and when ahead trade pieces, not pawns.</b></p>',
       },
     ],
   },
@@ -47,23 +51,35 @@ export default [
     level: 'Core',
     summary: 'Push the king to the edge with the queen, bring your king, and watch for stalemate.',
     puzzleThemes: ['queenEndgame', 'mate', 'mateIn1', 'mateIn2'],
+    keyPoints: [
+      'Queen a knight\'s move from the king shrinks the box.',
+      'King on the edge: stop the queen, walk your king over.',
+      'Before every queen move, check the king still has a move.',
+    ],
+    cover: '1k6/8/1K6/2Q5/8/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The queen alone cannot mate. She builds a <b>box</b> around the enemy king and shrinks it until the king is on the edge. A handy trick: put the queen a <b>knight\'s move</b> away from the enemy king, and follow it as it moves.</p><p>Once the king is stuck on the edge, <b>stop moving the queen</b> and walk your own king over. Then mate with the queen next to the enemy king, protected by your king, or on the edge with your king in front.</p>',
+        title: 'The box',
+        text: '<p>The queen alone cannot mate. She builds a <b>box</b>: here the black king is locked left of the f-file and above the 4th rank.</p><p>Keep the queen a <b>knight\'s move</b> from the king and follow it, and the box shrinks until the king is on the edge.</p>',
+        fen: '8/8/8/3k4/5Q2/8/8/4K3 w - - 0 1',
+        orientation: 'white',
+        arrows: [['f4', 'f8', 'yellow'], ['f4', 'a4', 'yellow']],
       },
       {
         title: 'King on the edge, now bring the king',
-        text: '<p>The queen locks the Black king on the back rank. From then on the queen only moves when needed, and the White king does the walking.</p>',
+        text: '<p>The queen locks the black king on the back rank. From then on the queen only moves when needed, and the white king does the walking.</p>',
         fen: '4k3/8/8/8/8/8/8/4K2Q w - - 0 1',
         orientation: 'white',
         moves: '1. Qh7 {The 7th rank is sealed. The Black king can only walk along the 8th rank.} 1... Kd8 2. Kd2 Kc8 3. Kc3 Kb8 4. Qd7 {A knight\'s move away from b8: the king is now stuck on a8 and b8.} 4... Ka8 5. Kb4 Kb8 6. Kb5 Ka8 7. Kb6 {Careful: never take away the last free square. Here b8 is still free, so this is not stalemate.} 7... Kb8 8. Qb7# {The queen is protected by the king.}',
+        callout: { kind: 'tip', text: 'Once the king is on the edge, stop moving the queen and walk your own king over.' },
       },
       {
         title: 'The stalemate trap',
-        text: '<p>This is <b>stalemate</b>: Black to move has no legal move and is not in check, so the game is a draw. It happens when the queen covers every square without giving check. Before every queen move near the corner, ask: <b>does Black still have a move?</b></p>',
+        text: '<p>Black to move has no legal move and is not in check: <b>stalemate</b>, a draw. The queen covers every square around h8 without giving check.</p>',
         fen: '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1',
         orientation: 'white',
+        marks: ['h8', 'g8', 'g7', 'h7'],
+        callout: { kind: 'mistake', text: 'Most missed wins with king and queen are stalemates near the corner: before each queen move, ask "does Black still have a move?"' },
       },
       {
         title: 'Your turn',
@@ -79,10 +95,6 @@ export default [
         orientation: 'white',
         quiz: '1. Qf8# {Mate along the back rank. Qf7 would be stalemate.}',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Queen a knight\'s move away to build the box, king walks in, and always check that the enemy king still has a move.</b></p>',
-      },
     ],
   },
   {
@@ -92,24 +104,36 @@ export default [
     level: 'Core',
     summary: 'Shrink the box with the rook, use your king for opposition, mate on the edge.',
     puzzleThemes: ['rookEndgame', 'mate', 'mateIn1', 'mateIn2'],
+    keyPoints: [
+      'The rook cuts the board and builds a box.',
+      'Kings face to face: the rook checks and the box shrinks.',
+      'Kings not facing: make a waiting move with the rook.',
+    ],
+    cover: '3k4/8/3K4/8/8/8/8/2R5 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The rook cuts the board and puts the enemy king in a <b>box</b>. Your king walks up to help, and every time the kings stand face to face (the <b>opposition</b>), a rook check pushes the enemy king back one line.</p><p>On the edge, mate comes when the kings are opposite each other and the rook checks along the edge. If the enemy king will not step in front of yours, make a <b>waiting move</b> with the rook.</p>',
+        title: 'The target',
+        text: '<p>This is where you are heading. The kings stand face to face (the <b>opposition</b>) and the rook checks along the edge. The white king covers a7, b7 and c7. Checkmate.</p>',
+        fen: '1k5R/8/1K6/8/8/8/8/8 b - - 0 1',
+        orientation: 'white',
+        marks: ['b8', 'b6'],
+        arrows: [['h8', 'c8', 'red']],
+        callout: { kind: 'rule', text: 'Every time the kings face each other, a rook check pushes the enemy king back one line.' },
       },
       {
         title: 'Shrinking the box',
-        text: '<p>Watch how the rook keeps the box small and the White king walks up. When the kings face each other, the rook checks and the box gets smaller.</p>',
+        text: '<p>The rook keeps the box small while the white king walks up. When the kings face each other, the rook checks and the box shrinks.</p>',
         fen: '8/8/8/3k4/8/8/8/4K2R w - - 0 1',
         orientation: 'white',
         moves: '1. Kd2 Kd4 2. Rh5 {The box: the Black king must stay below the 5th rank.} 2... Ke4 3. Kc3 Ke3 4. Re5+ {The kings are close; the rook check pushes Black towards the f-file.} 4... Kf4 5. Kd4 Kf3 6. Rf5+ Ke2 7. Rf8 {Rook far away, safe from the king.} 7... Kd2 8. Rf2+ {Now the Black king is on the 1st rank. The rest is the edge mate.}',
       },
       {
         title: 'The waiting move',
-        text: '<p>The Black king is on the edge. White wants Black to step in front of the White king. A quiet rook move passes the turn to Black.</p>',
+        text: '<p>The black king is on the edge. White wants it to step in front of the white king, so a quiet rook move passes the turn.</p>',
         fen: '2k5/7R/3K4/8/8/8/8/8 w - - 0 1',
         orientation: 'white',
         moves: '1. Rg7 {Waiting. If 1...Kd8 2.Rg8 is mate at once.} 1... Kb8 2. Kc6 Ka8 3. Kb6 {Only b8 is left.} 3... Kb8 4. Rg8#',
+        callout: { kind: 'tip', text: 'If the enemy king will not step in front of yours, pass the move with a rook move along the 7th rank.' },
       },
       {
         title: 'Your turn',
@@ -125,10 +149,6 @@ export default [
         orientation: 'white',
         quiz: '1. Ke6 {Now Black\'s only move is Ke8, straight into the opposition.} 1... Ke8 2. Rc8#',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Rook builds the box, king takes the opposition, rook checks when the kings face each other, and a waiting move when they do not.</b></p>',
-      },
     ],
   },
   {
@@ -138,21 +158,31 @@ export default [
     level: 'Core',
     summary: 'Can the king catch the pawn? Draw the square and count in one second.',
     puzzleThemes: ['pawnEndgame', 'promotion', 'endgame'],
+    keyPoints: [
+      'Draw a square from the pawn to its queening square.',
+      'King inside, or stepping in on its move, catches the pawn.',
+      'A diagonal king walk can chase two goals at once.',
+    ],
+    cover: '7K/8/k1P5/7p/8/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>Draw a square from the pawn to its promotion square, with the same size sideways. If the defending king is inside the square (or can step into it on its move), it <b>catches the pawn</b>. If not, the pawn promotes.</p><p>A pawn on its starting square can move two squares, so count it as if it already stood one square further.</p>',
+        title: 'Draw the square',
+        text: '<p>Can the king catch the pawn? Draw a square from the pawn to its promotion square, the same size sideways: here a4 to e8.</p><p>If the king is inside, or can step in on its move, <b>it catches the pawn</b>.</p>',
+        fen: '8/8/8/5k2/P7/8/8/7K b - - 0 1',
+        orientation: 'white',
+        arrows: [['a4', 'e4', 'yellow'], ['e4', 'e8', 'yellow'], ['e8', 'a8', 'yellow']],
+        callout: { kind: 'tip', text: 'A pawn on its starting square can move two squares, so count it as if it stood one square further.' },
       },
       {
         title: 'Black to move: inside the square',
-        text: '<p>The square of the a4-pawn runs from a4 to e8. The Black king on f5 is just outside, but it is Black\'s move.</p>',
+        text: '<p>The black king on f5 is just outside the square, but it is Black\'s move.</p>',
         fen: '8/8/8/5k2/P7/8/8/7K b - - 0 1',
         orientation: 'white',
         moves: '1... Ke5 {Inside the square. From now on the square shrinks with the pawn, and the king stays inside.} 2. a5 Kd6 3. a6 Kc7 4. a7 Kb7 {Caught.}',
       },
       {
         title: 'White to move: too late',
-        text: '<p>The same position with White to move. Now the pawn steps first and the square shrinks before the king can enter it.</p>',
+        text: '<p>Same position, White to move. The pawn steps first and the square shrinks before the king can enter it.</p>',
         fen: '8/8/8/5k2/P7/8/8/7K w - - 0 1',
         orientation: 'white',
         moves: '1. a5 Ke5 2. a6 Kd6 3. a7 Kc7 4. a8=Q {Promoted.}',
@@ -166,14 +196,11 @@ export default [
       },
       {
         title: 'Your turn: the Reti study',
-        text: '<p>White to move and draw. The White king is outside the square of the h-pawn and the c-pawn looks lost. Is there a way to chase both?</p>',
+        text: '<p>White to move and draw. The white king is outside the square of the h-pawn and the c-pawn looks lost. Is there a way to chase both?</p>',
         fen: '7K/8/k1P5/7p/8/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Kg7 {Diagonal steps move towards the h-pawn and the c-pawn at the same time.} 1... h4 2. Kf6 {If 2...h3 3.Ke7 and the c-pawn queens too. If 2...Kb6 3.Ke5 and the king is inside the square of the h-pawn.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Draw the square: king inside (or entering it on its move) catches the pawn. A king moving diagonally can chase two goals at once.</b></p>',
+        callout: { kind: 'rule', text: 'A king moving diagonally gets closer to two targets at once.' },
       },
     ],
   },
@@ -184,21 +211,32 @@ export default [
     level: 'Core',
     summary: 'Whether one pawn wins depends on where the kings stand and who is to move.',
     puzzleThemes: ['pawnEndgame', 'zugzwang', 'endgame'],
+    keyPoints: [
+      'Reach a key square and the pawn queens.',
+      'Opposition: kings face to face, one square apart.',
+      'Defender: stay in front of the pawn, take the opposition.',
+    ],
+    cover: '8/3k4/8/3K4/3P4/8/8/8 b - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The kings stand in <b>opposition</b> when they face each other with one square between them. The side that does <b>not</b> have to move "has the opposition": the other king must give way.</p><p>Each pawn has <b>key squares</b>. If the attacking king reaches one, the pawn queens no matter who is to move. For a pawn on the 2nd to 4th rank they are the three squares two ranks in front of it. A king on the 6th rank in front of its pawn always wins (except with a rook pawn).</p>',
+        title: 'Key squares',
+        text: '<p>Every pawn has <b>key squares</b>. If the attacking king reaches one, the pawn queens, whoever is to move.</p><p>For a pawn on the 2nd to 4th rank they are the three squares two ranks in front of it: here c6, d6 and e6.</p>',
+        fen: '3k4/8/8/8/3P4/3K4/8/8 w - - 0 1',
+        orientation: 'white',
+        marks: ['c6', 'd6', 'e6'],
+        callout: { kind: 'rule', text: 'A king on the 6th rank in front of its pawn always wins, except with a rook pawn.' },
       },
       {
         title: 'Black to move: White has the opposition',
-        text: '<p>The key squares of the d4-pawn are c6, d6 and e6. The Black king guards them, but it must move and give way.</p>',
+        text: '<p>The kings are in <b>opposition</b>: face to face, one square between. The side <b>not</b> to move has it. Black must give way, and the white king reaches a key square.</p>',
         fen: '8/3k4/8/3K4/3P4/8/8/8 b - - 0 1',
         orientation: 'white',
+        marks: ['c6', 'd6', 'e6'],
         moves: '1... Kc7 2. Ke6 {A key square is reached. The pawn will queen.} 2... Kd8 3. Kd6 Ke8 4. Kc7 Ke7 5. d5 Ke8 6. d6 Kf7 7. d7',
       },
       {
         title: 'White to move: a draw',
-        text: '<p>Same position, but White is to move. Black keeps the opposition and the White king never reaches a key square.</p>',
+        text: '<p>Same position, White to move. Black keeps the opposition and the white king never reaches a key square.</p>',
         fen: '8/3k4/8/3K4/3P4/8/8/8 w - - 0 1',
         orientation: 'white',
         moves: '1. Kc5 Kc7 {Black copies the king move.} 2. d5 Kd7 3. d6 Kd8 {Back to the square in front of the pawn.} 4. Kc6 Kc8 5. d7+ Kd8 6. Kd6 {Stalemate: draw.}',
@@ -209,6 +247,7 @@ export default [
         fen: '8/8/4k3/8/8/4K3/4P3/8 b - - 0 1',
         orientation: 'black',
         quiz: '1... Ke5 {Take the opposition. Any other move lets the White king reach the key squares d4, e4 or f4.}',
+        callout: { kind: 'tip', text: 'As defender, stay in front of the pawn and take the opposition back every time.' },
       },
       {
         title: 'Your turn: attack',
@@ -219,14 +258,10 @@ export default [
       },
       {
         title: 'Your turn: attack again',
-        text: '<p>White to move and win. The Black king is on d7 this time.</p>',
+        text: '<p>White to move and win. The black king is on d7 this time.</p>',
         fen: '8/3k4/8/8/3KP3/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Kd5 {Opposition on the d-file. If 1...Ke7 2.Kc6 and if 1...Kc7 2.Ke6, reaching a key square.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Get your king in front of the pawn and take the opposition. As defender, stay in front and take it back.</b></p>',
       },
     ],
   },
@@ -237,17 +272,21 @@ export default [
     level: 'Core',
     summary: 'King in the corner in front of an a- or h-pawn is a draw.',
     puzzleThemes: ['pawnEndgame', 'endgame'],
+    keyPoints: [
+      'Defending king in the corner draws against a rook pawn.',
+      'The opposition does not help the attacker here.',
+      'Attacker: shoulder the king away from the corner.',
+    ],
+    cover: 'k7/8/1K6/P7/8/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>With an a- or h-pawn, the opposition rules do not help the attacker. If the defending king reaches the corner in front of the pawn, the game is a <b>draw</b>: either the White king blocks its own pawn or the result is stalemate.</p><p>The attacker can only win by keeping the defending king away from the corner, usually by "shouldering" it off with his own king.</p>',
-      },
-      {
         title: 'Stuck in the corner',
-        text: '<p>White to move cannot win, whatever he tries.</p>',
+        text: '<p>With an a- or h-pawn, the opposition rules do not help. If the defending king reaches the corner in front of the pawn, it is a <b>draw</b>: White either blocks his own pawn or gives stalemate.</p>',
         fen: 'k7/8/1K6/P7/8/8/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['a8'],
         moves: '1. a6 Kb8 2. a7+ Ka8 3. Ka6 {Stalemate.}',
+        callout: { kind: 'rule', text: 'The attacker can only win by keeping the defending king out of the corner.' },
       },
       {
         title: 'Your turn: run to the corner',
@@ -270,10 +309,6 @@ export default [
         orientation: 'white',
         quiz: '1. Kb7 {The White king takes c8 and c7 away from Black. The Black king never reaches the corner, and the pawn simply walks up.}',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Against a rook pawn, the defender runs for the corner. The attacker must keep him out of it.</b></p>',
-      },
     ],
   },
   {
@@ -283,23 +318,27 @@ export default [
     level: 'Core',
     summary: 'A passed pawn far away is a decoy; a protected passed pawn ties the enemy king.',
     puzzleThemes: ['pawnEndgame', 'advancedPawn', 'endgame'],
+    keyPoints: [
+      'An outside passed pawn drags the enemy king away.',
+      'A protected passed pawn ties the enemy king down.',
+      'Meanwhile your king eats the pawns on the other wing.',
+    ],
+    cover: '8/8/3k2p1/P6p/3K3P/6P1/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>An <b>outside passed pawn</b> is a passed pawn far from the other pawns. In a king and pawn ending it is often decisive: you push it, the enemy king has to go and take it, and your king eats the pawns on the other side.</p><p>A <b>protected passed pawn</b> (defended by another pawn) is even better. The enemy king cannot take it and must stay near it, so your king is free to go shopping elsewhere.</p>',
-      },
-      {
         title: 'The decoy',
-        text: '<p>Material is equal, but White has the a-pawn far away from everything.</p>',
+        text: '<p>Material is equal, but White has an <b>outside passed pawn</b>, far from the other pawns. Push it: the black king must go and take it, and <b>your king eats the pawns on the other wing</b>.</p>',
         fen: '8/8/3k2p1/P6p/3K3P/6P1/8/8 w - - 0 1',
         orientation: 'white',
+        arrows: [['a5', 'a7', 'green'], ['d4', 'f6', 'green']],
         moves: '1. a6 Kc6 2. a7 Kb7 3. Ke5 {While Black takes the a-pawn, the White king walks to the kingside.} 3... Kxa7 4. Kf6 Kb6 5. Kxg6 Kc5 6. Kxh5 {White wins with the h-pawn.}',
       },
       {
         title: 'The protected passed pawn',
-        text: '<p>The c5-pawn is protected by b4. The Black king cannot take it, and if he goes after b4 the c-pawn runs. So the White king calmly takes the kingside pawns.</p>',
+        text: '<p>The c5-pawn is <b>protected</b> by b4. The black king cannot take it, and if it goes after b4 the c-pawn runs. So the white king calmly takes the kingside pawns.</p>',
         fen: '8/8/8/2Pk1p1p/1P5P/5K2/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['c5'],
         moves: '1. Kf4 Ke6 2. Kg5 {f5 and h5 both fall.} 2... Kd5 3. Kxf5 Kc6 4. Kg5 Kb5 5. Kxh5 Kxb4 6. c6 {The c-pawn is out of reach.}',
       },
       {
@@ -308,6 +347,7 @@ export default [
         fen: '8/8/8/Pk6/2p5/2P1K3/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Kd4 {Let Black take the a-pawn. While the Black king is busy on a5, the White king takes c4 and the c-pawn wins.} 1... Kxa5',
+        callout: { kind: 'tip', text: 'Do not try to save the decoy pawn: giving it up is the whole point.' },
       },
       {
         title: 'Your turn: the other wing',
@@ -315,10 +355,6 @@ export default [
         fen: '8/8/8/p2p2kP/P2P4/3K4/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Ke3 {Give up the h-pawn and head for d5 and a5.} 1... Kxh5 2. Kf4 {The Black king is stuck on the h-file while White eats d5.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Outside passed pawn: push it to drag the enemy king away. Protected passed pawn: it ties the king down, so your king goes elsewhere.</b></p>',
       },
     ],
   },
@@ -331,14 +367,16 @@ export default [
     level: 'Club',
     summary: 'Three pawns against three: a sacrifice can create an unstoppable passed pawn.',
     puzzleThemes: ['pawnEndgame', 'sacrifice', 'advancedPawn'],
+    keyPoints: [
+      'Pawns facing pawns, kings far away: look for a breakthrough.',
+      'Sacrifice pawns so the last one runs free.',
+      'Start with the middle pawn.',
+    ],
+    cover: '6k1/ppp5/8/PPP5/8/8/8/6K1 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>When pawns face each other and the kings are far away, a <b>breakthrough</b> can win: sacrifice one or two pawns so that the last one gets a free run to promotion.</p><p>The classic case is three pawns on the 5th rank against three on the 7th. The middle pawn goes first.</p>',
-      },
-      {
         title: 'The classic breakthrough',
-        text: '<p>White to move wins. The Black king is too far away.</p>',
+        text: '<p>Three pawns on the 5th against three on the 7th, and the black king is too far away. <b>Sacrifice pawns so the last one runs free.</b> The middle pawn goes first.</p>',
         fen: '6k1/ppp5/8/PPP5/8/8/8/6K1 w - - 0 1',
         orientation: 'white',
         moves: '1. b6 {Threatening bxa7 or bxc7.} 1... axb6 {If 1...cxb6 2.a6! bxa6 3.c6 and the c-pawn queens.} 2. c6 bxc6 3. a6 {The a-pawn cannot be stopped.} 3... Kf7 4. a7 Ke7 5. a8=Q',
@@ -363,10 +401,7 @@ export default [
         fen: '7k/ppp5/8/PPP5/8/8/8/4K3 b - - 0 1',
         orientation: 'black',
         quiz: '1... b6 {Meet the danger head on. After the trades nothing breaks through.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Pawns facing pawns with the kings far away: look for the breakthrough, starting with the middle pawn.</b></p>',
+        callout: { kind: 'tip', text: 'As defender, look for the breakthrough before your opponent does: one accurate pawn move can stop it.' },
       },
     ],
   },
@@ -377,17 +412,21 @@ export default [
     level: 'Club',
     summary: 'Count the moves to promotion for both sides before you push or chase.',
     puzzleThemes: ['pawnEndgame', 'promotion', 'advancedPawn'],
+    keyPoints: [
+      'Count the moves to queen for both sides.',
+      'The side to move gains a tempo.',
+      'Does the new queen give check or cover their queening square?',
+    ],
+    cover: '8/5k2/8/1P6/6p1/4K3/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>When both sides have passed pawns, <b>count</b>: how many moves does each pawn need to queen? The side that is to move gains one tempo. Then check the details: does the first queen give <b>check</b>, or attack the square where the other pawn queens?</p><p>Often the right decision is not to chase the enemy pawn with the king but simply to push your own.</p>',
-      },
-      {
         title: 'Queening with check',
-        text: '<p>White to move. Both pawns need three moves, but White moves first, and the new queen even arrives with check.</p>',
+        text: '<p>When both sides have passed pawns, <b>count</b>. Both pawns need three moves here, but White moves first, and the new queen even arrives with check.</p>',
         fen: '8/5k2/8/1P6/6p1/4K3/8/8 w - - 0 1',
         orientation: 'white',
+        arrows: [['b5', 'b8', 'green'], ['g4', 'g1', 'red']],
         moves: '1. b6 Ke7 2. b7 Kd6 3. b8=Q+ {Check. Black has no time to push the g-pawn, and the queen will stop it.}',
+        callout: { kind: 'tip', text: 'Often the right decision is not to chase the enemy pawn with your king but simply to push your own.' },
       },
       {
         title: 'Your turn',
@@ -403,10 +442,6 @@ export default [
         orientation: 'black',
         quiz: '1... b3 {The White king is outside the square of the b-pawn. Chasing the g-pawn with the king only draws.}',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Count both races before moving. Push when you are faster; check whether your new queen arrives with check or controls the other promotion square.</b></p>',
-      },
     ],
   },
   {
@@ -416,28 +451,29 @@ export default [
     level: 'Club',
     summary: 'Walk your king around a small triangle to give the move back to your opponent.',
     puzzleThemes: ['pawnEndgame', 'zugzwang'],
+    keyPoints: [
+      'Won with the opponent to move? Then pass the move.',
+      'Walk your king around a triangle of three squares.',
+      'Same position, other side to move: zugzwang.',
+    ],
+    cover: '8/1p1k4/1P6/2PK4/8/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>Some positions are won if it is the <b>opponent</b> to move, but drawn if it is your move. If your king has three squares forming a triangle and the enemy king only has two squares to shuffle between, you can <b>lose a move</b>: walk around the triangle and arrive in the same position with the other side to move.</p>',
-      },
-      {
         title: 'The triangle in action',
-        text: '<p>White to move. With Black to move here, Black would be in zugzwang. White uses the triangle d5, d4, e5 to pass the move.</p>',
+        text: '<p>With Black to move this is zugzwang, but it is White\'s move. The white king walks the triangle <b>d5, d4, e5</b> and comes back to d5. Black\'s king cannot copy it, so <b>the same position arises with Black to move</b>.</p>',
         fen: '8/1p1k4/1P6/2PK4/8/8/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['d5', 'd4', 'e5'],
         moves: '1. Kd4 Kd8 2. Ke5 Kd7 3. Kd5 {Same position, but now Black must move.} 3... Kc8 4. Kd6 Kd8 5. Ke6 Ke8 6. c6 {The breakthrough.} 6... bxc6 7. b7 {The b-pawn queens.}',
+        callout: { kind: 'rule', text: 'If a position is won with the opponent to move, look for a triangle your king has and his king lacks.' },
       },
       {
         title: 'Your turn: a famous triangle',
-        text: '<p>White to move and win. If Black had to move here, he would be in zugzwang: any pawn move lets the White king in, and the Black king must guard e8 and d7. Pass the move with the king.</p>',
+        text: '<p>White to move and win. With Black to move here, Black would be in zugzwang: any pawn move lets the white king in, and the black king must guard e8 and d7. Pass the move with the king.</p>',
         fen: '4k3/4P3/3P4/2p3pp/2P5/8/6K1/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Kh2 {Start of the triangle g2, h2, g3. After 1...Kd7 2.Kg3 Ke8 3.Kg2 the same position arises with Black to move, and he is in zugzwang. Moves like Kf3 or Kg3 straight away only draw.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>If the position is won with the opponent to move, look for a triangle that your king has and his king lacks.</b></p>',
+        callout: { kind: 'mistake', text: 'Kf3 or Kg3 straight away looks natural, but it never passes the move and only draws.' },
       },
     ],
   },
@@ -448,17 +484,21 @@ export default [
     level: 'Club',
     summary: 'Sometimes having to move is a disadvantage: keep a spare tempo.',
     puzzleThemes: ['zugzwang', 'pawnEndgame'],
+    keyPoints: [
+      'Zugzwang: every move makes your position worse.',
+      'Mutual zugzwang: whoever is to move loses.',
+      'Save spare pawn moves until you need them.',
+    ],
+    cover: '8/8/8/3Kp2p/4Pk2/8/7P/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p><b>Zugzwang</b> means any move makes your position worse. In endgames it decides many games. In a <b>mutual zugzwang</b>, whoever is to move loses.</p><p>Spare pawn moves (tempo moves) are gold. Keep them in reserve until the moment the opponent runs out of moves.</p>',
-      },
-      {
         title: 'The trebuchet',
-        text: '<p>Each king attacks the other pawn and defends its own. Whoever moves must step away and lose a pawn. Here White is to move and loses.</p>',
+        text: '<p><b>Zugzwang</b>: any move makes your position worse. Here each king attacks the enemy pawn and guards its own. Whoever moves must step away and lose a pawn: a <b>mutual zugzwang</b>. White is to move and loses.</p>',
         fen: '8/8/8/3Kp3/4Pk2/8/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['e4', 'e5'],
         moves: '1. Kc5 Kxe4 {Black wins the pawn and then the game.} 2. Kd6 Kf5',
+        callout: { kind: 'tip', text: 'Spare pawn moves are gold: keep them in reserve until the opponent runs out of moves.' },
       },
       {
         title: 'Your turn: the spare tempo',
@@ -469,14 +509,10 @@ export default [
       },
       {
         title: 'Your turn: tie him up',
-        text: '<p>White to move and win. The Black king guards c7 and blocks the d-pawn. Put him in zugzwang.</p>',
+        text: '<p>White to move and win. The black king guards c7 and blocks the d-pawn. Put him in zugzwang.</p>',
         fen: '8/2p5/2Pk4/3P4/2K5/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Kd4 {Now Black must move his king and give way. The White king gets to c5 or e5, wins the c7-pawn or escorts the d-pawn.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Count tempo moves on both sides. Do not spend your spare pawn moves until you need them.</b></p>',
       },
     ],
   },
@@ -487,24 +523,28 @@ export default [
     level: 'Club',
     summary: 'The queen wins against most pawns, but a rook or bishop pawn on the 7th can draw.',
     puzzleThemes: ['queenEndgame', 'promotion', 'advancedPawn'],
+    keyPoints: [
+      'Check and pin until the king blocks its own pawn.',
+      'Use each free move to bring your king closer.',
+      'Rook and bishop pawns on the 7th can draw by stalemate.',
+    ],
+    cover: '8/K7/8/8/8/8/2kp4/6Q1 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>Against a centre or knight pawn on the 7th, the queen wins: check and pin until the enemy king has to stand <b>in front of its own pawn</b>, then use that free move to bring your king closer. Repeat until your king arrives.</p><p>Against a <b>rook pawn</b> or <b>bishop pawn</b> the defender has a stalemate trick: the king goes into the corner, and taking the pawn would be stalemate. Then it is a draw unless the attacking king is already close.</p>',
-      },
-      {
         title: 'Winning against a d-pawn',
-        text: '<p>White to move. The queen forces the king in front of the pawn, and each time that happens the White king steps closer.</p>',
+        text: '<p>Against a centre or knight pawn on the 7th, the queen wins. <b>Check and pin until the king must stand in front of its pawn</b>, then use that free move to bring your king closer. Repeat.</p>',
         fen: '8/K7/8/8/8/8/2kp4/6Q1 w - - 0 1',
         orientation: 'white',
+        marks: ['d1'],
         moves: '1. Qc5+ Kb1 2. Qb4+ Kc2 3. Qc4+ Kb1 4. Qb3+ Kc1 5. Qc3+ Kd1 {The king blocks its own pawn.} 6. Kb6 {Free move for the king.} 6... Ke2 7. Qc4+ Kf3 8. Qd3+ Kf4 9. Qxd2+ {The pawn falls.}',
       },
       {
         title: 'Your turn: the a-pawn trick',
-        text: '<p>Black to move and draw.</p>',
+        text: '<p>Black to move and draw. Against a rook pawn the defender has a stalemate trick.</p>',
         fen: '6K1/8/8/8/8/1Q6/p7/1k6 b - - 0 1',
         orientation: 'black',
         quiz: '1... Ka1 {Into the corner. Qxa2 would be stalemate, so White cannot make progress. After 1...Kc1? the queen wins the pawn.}',
+        callout: { kind: 'rule', text: 'Against a rook or bishop pawn, the defending king hides where taking the pawn is stalemate; it is a draw unless the attacking king is already close.' },
       },
       {
         title: 'Your turn: the c-pawn trick',
@@ -512,10 +552,6 @@ export default [
         fen: '6K1/8/8/8/8/8/1kpQ4/8 b - - 0 1',
         orientation: 'black',
         quiz: '1... Kb1 {Unpin and defend the pawn. After 2.Qb4+ Ka1 the stalemate trick works: 3.Qxc2 is stalemate. Moves like Kb3 lose the pawn.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Queen vs pawn: force the king in front of the pawn and use the free move to bring your king. Rook and bishop pawns draw with the stalemate trick.</b></p>',
       },
     ],
   },
@@ -526,23 +562,28 @@ export default [
     level: 'Club',
     summary: 'Cut the enemy king off, bring your own king fast, or put the rook behind the pawn.',
     puzzleThemes: ['rookEndgame', 'advancedPawn'],
+    keyPoints: [
+      'Cut the enemy king off with the rook.',
+      'Put the rook behind the pawn.',
+      'Count how fast your king gets back.',
+    ],
+    cover: 'R7/8/6K1/4k3/3p4/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>A rook usually beats a pawn, but only if your king gets back in time. Two tools help: <b>cut off the enemy king</b> with the rook along a rank or file, and put the rook <b>behind the pawn</b>.</p><p>It is a draw when the pawn is far advanced, supported by its king, and the attacking king is far away. Count the moves for both kings.</p>',
-      },
-      {
         title: 'King back, rook behind',
-        text: '<p>White to move. The king heads back towards the pawn first, then the rook goes behind it.</p>',
+        text: '<p>A rook usually beats a pawn, but only if your king gets back in time. Two tools help: <b>cut off the enemy king</b> and put the rook <b>behind the pawn</b>.</p><p>Here the king heads back first, then the rook goes behind.</p>',
         fen: '8/8/6K1/5R2/2kp4/8/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['d4'],
         moves: '1. Kg5 {Towards the pawn.} 1... d3 2. Rf1 {Ready to go to d1, behind the pawn.} 2... Kc3 3. Kf4 d2 4. Ke3 {King and rook together win the pawn.}',
+        callout: { kind: 'mistake', text: 'A far advanced pawn with its king next to it can draw, so count the moves for both kings before you relax.' },
       },
       {
         title: 'Your turn: the rook already cuts',
-        text: '<p>White to move and win. The rook on e5 keeps the Black king off the e-file.</p>',
+        text: '<p>White to move and win. The rook on e5 keeps the black king off the e-file.</p>',
         fen: '8/8/6K1/4R3/2kp4/8/8/8 w - - 0 1',
         orientation: 'white',
+        arrows: [['e5', 'e8', 'blue'], ['e5', 'e1', 'blue']],
         quiz: '1. Kf5 {The king races towards the pawn while the rook keeps the Black king cut off.}',
       },
       {
@@ -551,10 +592,6 @@ export default [
         fen: 'R7/8/6K1/4k3/3p4/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Kg5 {Towards the pawn. After 1...d3 2.Kg4 d2 3.Rd8 the rook gets behind the pawn and wins it. Kh5 is one step slower and only draws.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Rook vs pawn: cut the king off, rook behind the pawn, and count how fast your king gets back.</b></p>',
       },
     ],
   },
@@ -565,17 +602,22 @@ export default [
     level: 'Club',
     summary: 'Tarrasch rule: rooks belong behind passed pawns. An active rook is worth a pawn.',
     puzzleThemes: ['rookEndgame', 'advancedPawn'],
+    keyPoints: [
+      'Rooks belong behind passed pawns, yours or theirs.',
+      'A rook in front of its own pawn is passive.',
+      'In rook endings, activity is worth a pawn.',
+    ],
+    cover: '7r/5k2/8/R2P4/2K5/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p><b>Tarrasch rule:</b> rooks belong behind passed pawns, your own or the opponent\'s. Behind your own pawn, the rook gets more active with every push. Behind the enemy pawn, it gets more active as the pawn runs.</p><p>In front of the pawn, a rook is passive: it can only wait. And in rook endings, <b>activity matters more than a pawn</b>. A rook that attacks is worth more than a rook that defends.</p>',
-      },
-      {
         title: 'The rook in front is stuck',
-        text: '<p>White is a pawn up, but the rook on a8 is a prisoner of its own pawn and the Black rook checks from behind. If the White king walks towards the pawn, it gets checked. This is a draw.</p>',
+        text: '<p><b>Tarrasch rule: rooks belong behind passed pawns.</b></p><p>Here White\'s rook is in front of the a-pawn and can only wait, while Black\'s rook checks from behind. White is a pawn up, but it is a draw: if the white rook leaves a8, Black takes a7.</p>',
         fen: 'R7/P5k1/8/8/8/6K1/r7/8 w - - 0 1',
         orientation: 'white',
+        marks: ['a8'],
+        arrows: [['a2', 'a7', 'red']],
         moves: '1. Kf4 Ra4+ 2. Ke5 Ra5+ 3. Kd6 Ra6+ 4. Kc7 Ra2 {Back behind the pawn. If the rook leaves a8, Black takes a7.}',
+        callout: { kind: 'rule', text: 'A rook behind a passed pawn gets more active with every push; a rook in front gets more passive.' },
       },
       {
         title: 'Your turn: behind the pawn',
@@ -590,10 +632,7 @@ export default [
         fen: '7r/5k2/8/R2P4/2K5/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Ra7+ {Check from the 7th rank pushes the Black king away from the d-pawn.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Rooks behind passed pawns. Keep your rook active, even at the cost of a pawn.</b></p>',
+        callout: { kind: 'tip', text: 'In rook endings an active rook is often worth more than a pawn.' },
       },
     ],
   },
@@ -604,28 +643,28 @@ export default [
     level: 'Club',
     summary: 'How to win rook and pawn vs rook when your king is in front of the pawn.',
     puzzleThemes: ['rookEndgame', 'promotion'],
+    keyPoints: [
+      'Check the enemy king one more file away.',
+      'Rook to the 4th rank: that is the bridge.',
+      'Walk out and block the checks with the rook.',
+    ],
+    cover: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The Lucena is the most important winning position in rook endings. Your pawn is on the 7th, your king on the promotion square, the enemy king is cut off and the enemy rook stops your king from leaving.</p><p>The winning plan: drive the enemy king one more file away with a check, then put your rook on the <b>4th rank</b>. When your king walks out and gets checked, the rook blocks the check: you <b>build a bridge</b>.</p>',
-      },
-      {
         title: 'Building the bridge',
-        text: '<p>White to move wins.</p>',
+        text: '<p>The <b>Lucena position</b>: pawn on the 7th, your king on the queening square, the enemy king cut off, and the enemy rook stops your king from walking out. White to move wins.</p>',
         fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1',
         orientation: 'white',
+        marks: ['b8'],
         moves: '1. Rd1+ {Push the king one more file away.} 1... Ke7 2. Rd4 {The bridge: the rook goes to the 4th rank.} 2... Ra1 3. Kc7 Rc1+ 4. Kb6 Rb1+ 5. Kc6 Rc1+ 6. Kb5 Rb1+ 7. Rb4 {The bridge blocks the check. The pawn queens.}',
+        callout: { kind: 'rule', text: 'Check the king one more file away, then put your rook on the 4th rank so it can block the checks later.' },
       },
       {
         title: 'Your turn',
-        text: '<p>White to move and win. The Black rook gives check.</p>',
+        text: '<p>White to move and win. The black rook gives check.</p>',
         fen: '8/1P6/4k3/1K6/3R4/8/8/1r6 w - - 0 1',
         orientation: 'white',
         quiz: '1. Rb4 {Block the check with the rook: that is the bridge. The checks are over and the pawn queens.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Lucena: check the king one more file away, rook to the 4th rank, walk out and block the checks with the rook.</b></p>',
       },
     ],
   },
@@ -636,16 +675,19 @@ export default [
     level: 'Club',
     summary: 'How to draw rook and pawn vs rook when your king is in front of the pawn.',
     puzzleThemes: ['rookEndgame', 'defensiveMove'],
+    keyPoints: [
+      'King in front of the pawn, rook guards your third rank.',
+      'When the pawn steps onto that rank, rook to the far side.',
+      'Then check the king from behind: draw.',
+    ],
+    cover: '4k3/7R/r7/4PK2/8/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The Philidor is the most important drawing method. Your king stands in front of the pawn. Your rook guards your <b>third rank</b> (the 6th rank for Black), so the enemy king cannot come forward.</p><p>When the pawn moves to that rank, the enemy king loses its shelter: your rook drops to the <b>back of the board</b> and checks the king from behind. There is nowhere to hide.</p>',
-      },
-      {
         title: 'The method',
-        text: '<p>White to move. The Black rook guards the 6th rank.</p>',
+        text: '<p>Black\'s king is in front of the pawn and the rook guards the <b>6th rank</b> (Black\'s third rank), so the white king cannot come forward.</p><p>When the pawn steps onto that rank, the white king loses its shelter: <b>rook to the far side, check from behind.</b></p>',
         fen: '4k3/7R/r7/4PK2/8/8/8/8 w - - 0 1',
         orientation: 'white',
+        arrows: [['a6', 'g6', 'blue']],
         moves: '1. e6 {Now the pawn no longer gives shelter on the 6th rank.} 1... Ra1 {The rook goes to the far side.} 2. Kf6 {Threatens Rh8 mate.} 2... Rf1+ 3. Ke5 Re1+ 4. Kd6 Rd1+ 5. Ke5 Re1+ {Endless checks: draw.}',
       },
       {
@@ -661,10 +703,7 @@ export default [
         fen: 'r3k3/7R/8/4PK2/8/8/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Rh8+ {A skewer: the king moves and the rook on a8 falls.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Philidor: rook on your third rank until the pawn arrives there, then rook to the far side and check from behind.</b></p>',
+        callout: { kind: 'mistake', text: 'A passive rook on the back rank loses; the rook belongs on your third rank until the pawn arrives there.' },
       },
     ],
   },
@@ -675,17 +714,20 @@ export default [
     level: 'Club',
     summary: 'A defending king cut off from the pawn by a file is often lost.',
     puzzleThemes: ['rookEndgame', 'endgame'],
+    keyPoints: [
+      'First cut the enemy king off from your pawn.',
+      'Cut off by a file or more, the defender is often lost.',
+      'Then king and pawn walk up together.',
+    ],
+    cover: '7r/8/5k2/3P4/2K5/8/8/3R4 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>In rook and pawn vs rook, the defender draws easily if his king gets in front of the pawn. So the attacker\'s first job is to <b>cut the king off</b> with the rook along a file (or rank). A king cut off by one file is often enough to lose; cut off by two files it usually is.</p><p>Then your king and pawn walk up together and you reach the Lucena position.</p>',
-      },
-      {
         title: 'The cut and the walk',
-        text: '<p>White to move. The rook goes to the e-file and the Black king can never cross it.</p>',
+        text: '<p>The defender draws easily if his king gets in front of the pawn. So <b>first cut the king off</b> with the rook along a file. Then your king and pawn walk up together, heading for the Lucena position.</p>',
         fen: '7r/8/5k2/3P4/3K4/8/8/3R4 w - - 0 1',
         orientation: 'white',
         moves: '1. Re1 {The Black king is now locked out of the e-file.} 1... Rc8 2. d6 Kf7 3. Kd5 Rc2 4. d7 Rd2+ 5. Kc6 Rc2+ 6. Kb7 Rb2+ 7. Kc8 {The checks are running out. The Black king, cut off on the f-file, is too far away to help.}',
+        callout: { kind: 'rule', text: 'A king cut off by two files is usually lost; one file is often enough too.' },
       },
       {
         title: 'Your turn',
@@ -693,10 +735,7 @@ export default [
         fen: '7r/8/5k2/3P4/2K5/8/8/3R4 w - - 0 1',
         orientation: 'white',
         quiz: '1. Re1 {Cut the king off along the e-file first.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>First cut the enemy king off from your pawn, then push.</b></p>',
+        callout: { kind: 'mistake', text: 'Pushing the pawn too early lets the defending king get back in front of it.' },
       },
     ],
   },
@@ -707,17 +746,21 @@ export default [
     level: 'Club',
     summary: 'If the bishop does not control the promotion corner, the defender draws there.',
     puzzleThemes: ['bishopEndgame', 'endgame'],
+    keyPoints: [
+      'Wrong bishop: it cannot control the queening square.',
+      'Rook pawn plus wrong bishop: the corner draws.',
+      'Attacker: keep the king out of the corner.',
+    ],
+    cover: '7k/8/5K2/7P/8/3B4/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>Bishop and rook pawn can be a draw even against a bare king. If the bishop does <b>not</b> control the promotion square (here h8 is a dark square and the bishop is light-squared), the defending king sits in the corner and cannot be driven out.</p><p>The defender runs to the corner. The attacker must use king and bishop to keep the king away from it.</p>',
-      },
-      {
         title: 'Stalemate in the corner',
-        text: '<p>White to move cannot win: the bishop can never check on h8.</p>',
+        text: '<p>Bishop and rook pawn can be a draw even against a bare king. h8 is a dark square and White\'s bishop is light-squared, so it can <b>never drive the king out of the corner</b>.</p>',
         fen: '7k/8/5K2/7P/8/3B4/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['h8'],
         moves: '1. h6 Kg8 2. h7+ Kh8 3. Kf7 {Stalemate.}',
+        callout: { kind: 'rule', text: 'The defender runs for the corner; the attacker must use king and bishop to keep him out.' },
       },
       {
         title: 'Your turn: run to the corner',
@@ -733,10 +776,6 @@ export default [
         orientation: 'white',
         quiz: '1. Bc4 {The bishop takes away f7 and g8, and the White king will cover the other road via f8 and g7.}',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Rook pawn plus bishop that does not control the corner: the defender draws by reaching the corner.</b></p>',
-      },
     ],
   },
   {
@@ -746,24 +785,28 @@ export default [
     level: 'Club',
     summary: 'Very drawish: the defender blockades on the squares the enemy bishop cannot touch.',
     puzzleThemes: ['bishopEndgame', 'endgame'],
+    keyPoints: [
+      'Opposite bishops are very drawish, even two pawns down.',
+      'Blockade on the colour the enemy bishop cannot reach.',
+      'Worse? Aim for them. Better? Keep other pieces on.',
+    ],
+    cover: '7b/3k4/8/4PP2/5K2/8/2B5/8 b - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>With bishops of opposite colours, even two extra pawns are often not enough. The defender puts his king and bishop on the squares the enemy bishop <b>cannot control</b>. The attacker can never chase them away, so the pawns are stuck.</p><p>Useful for you: when you are worse, trading into opposite-coloured bishops is a great drawing try. When you are better, keep other pieces on.</p>',
-      },
-      {
         title: 'Give the bishop for both pawns',
-        text: '<p>White is two pawns up. Black simply gives the bishop for both pawns, and a lone bishop cannot win.</p>',
+        text: '<p>With bishops of opposite colours, <b>even two extra pawns are often not enough</b>. Here White is two pawns up, but Black simply gives the bishop for both, and a lone bishop cannot win.</p>',
         fen: '8/8/3k1b2/8/3PP3/3K4/2B5/8 w - - 0 1',
         orientation: 'white',
         moves: '1. e5+ Bxe5 2. dxe5+ Kxe5 {King and bishop vs king: draw.}',
+        callout: { kind: 'tip', text: 'When you are worse, trading into opposite-coloured bishops is a great drawing try; when you are better, keep other pieces on.' },
       },
       {
         title: 'Your turn: blockade',
-        text: '<p>Black to move and draw. White is two pawns up.</p>',
+        text: '<p>Black to move and draw. White is two pawns up. Put your king on the colour White\'s bishop cannot touch.</p>',
         fen: '7b/3k4/8/4PP2/5K2/8/2B5/8 b - - 0 1',
         orientation: 'black',
         quiz: '1... Ke7 {King in front of the pawns. With the bishop guarding f6 and the king on e7, the pawns cannot advance.}',
+        callout: { kind: 'rule', text: 'The defender blockades on the squares the enemy bishop can never attack.' },
       },
       {
         title: 'Your turn: take with check',
@@ -771,10 +814,6 @@ export default [
         fen: '8/8/8/3kPP2/5K2/8/2B5/b7 b - - 0 1',
         orientation: 'black',
         quiz: '1... Bxe5+ {The pawn falls, and the bishop is protected by the king. One pawn is no danger with opposite bishops.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Opposite-coloured bishops: the defender blockades on the colour the enemy bishop cannot reach. Very drawish.</b></p>',
       },
     ],
   },
@@ -785,17 +824,20 @@ export default [
     level: 'Club',
     summary: 'Side by side, the bishops form a wall; mate comes in the corner.',
     puzzleThemes: ['bishopEndgame', 'mate', 'doubleBishopMate'],
+    keyPoints: [
+      'Side by side, two bishops form a wall.',
+      'With your king, drive the enemy king into any corner.',
+      'Mate: one bishop checks, the other covers the last square.',
+    ],
+    cover: '7k/5K2/8/8/4B3/8/8/2B5 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>Two bishops next to each other form a <b>diagonal wall</b> the enemy king cannot cross. Together with your king they push the enemy king into a <b>corner</b> (any corner works). Mate comes with one bishop checking and the other covering the escape square. Watch out for stalemate.</p>',
-      },
-      {
         title: 'The final pattern',
-        text: '<p>White to move. Mate in three.</p>',
+        text: '<p>Two bishops next to each other form a <b>diagonal wall</b> the king cannot cross. With your king, push the enemy king into any corner.</p><p>Mate comes with one bishop checking and the other covering the last square. White to move, mate in three.</p>',
         fen: '7k/8/6K1/8/8/4BB2/8/8 w - - 0 1',
         orientation: 'white',
         moves: '1. Bc5 {Takes f8 away, so the king only has g8 and h8.} 1... Kg8 2. Bd5+ Kh8 3. Bd4#',
+        callout: { kind: 'mistake', text: 'With the king in the corner, check that it still has a move before each quiet bishop move, or it is stalemate.' },
       },
       {
         title: 'Your turn',
@@ -811,10 +853,6 @@ export default [
         orientation: 'white',
         quiz: '1. Bg7+ Kg8 2. Bb3#',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Two bishops side by side make a wall. Drive the king to a corner, then check with one bishop while the other covers the last square.</b></p>',
-      },
     ],
   },
 
@@ -826,17 +864,21 @@ export default [
     level: 'Advanced',
     summary: 'Mate only works in a corner of the bishop\'s colour. The knight walks in a W.',
     puzzleThemes: ['bishopEndgame', 'knightEndgame', 'mate'],
+    keyPoints: [
+      'Mate only in a corner of the bishop\'s colour.',
+      'Drive the king along the edge from the wrong corner.',
+      'The knight walks in a W; bishop and king seal the edge.',
+    ],
+    cover: 'k7/N7/BK6/8/8/8/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>Bishop and knight can mate, but only in a <b>corner the bishop controls</b> (light corners a8 and h1 for a light-squared bishop). The defender runs to the wrong corner. You drive him out along the edge to the right corner.</p><p>The knight makes a <b>W shape</b> (for example f7, e5, d7, c5, b7) while the bishop and king seal the edge. It can take up to about 30 moves, so learn the pattern rather than calculate it.</p>',
-      },
-      {
         title: 'Driving the king to the right corner',
-        text: '<p>White has a light-squared bishop, so the mate must happen on a8 or h1. Black sits near h8, the wrong corner.</p>',
+        text: '<p>Bishop and knight can mate, but only in a <b>corner the bishop controls</b>. White\'s bishop is light-squared, so the mate must happen on a8 or h1.</p><p>Black sits near h8, the wrong corner. The knight walks in a <b>W</b> (f7, e5, d7) while bishop and king seal the edge.</p>',
         fen: '5k2/5N2/5K2/5B2/8/8/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['a8', 'h1'],
         moves: '1. Bh7 {Takes g8. The king must go to the queenside.} 1... Ke8 2. Ne5 Kd8 3. Ke6 Kc7 4. Nd7 {The knight takes b8 and b6 away.} 4... Kb7 5. Kd6 Ka6 6. Kc5 Ka7 7. Bc2 Kb7 8. Bd1 Kc7 9. Ba4 {The net closes around a8.}',
+        callout: { kind: 'tip', text: 'It can take about 30 moves, so learn the pattern rather than trying to calculate it.' },
       },
       {
         title: 'Your turn: the final mate',
@@ -852,10 +894,6 @@ export default [
         orientation: 'white',
         quiz: '1. Be6 {Waiting. The bishop keeps c8 covered.} 1... Kb8 2. Na6+ Ka8 3. Bd5#',
       },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Bishop and knight: mate in the corner of the bishop\'s colour. Drive the king there with the knight\'s W manoeuvre.</b></p>',
-      },
     ],
   },
   {
@@ -865,16 +903,19 @@ export default [
     level: 'Advanced',
     summary: 'Open board and pawns on both wings favour the bishop; locked pawns favour the knight.',
     puzzleThemes: ['bishopEndgame', 'knightEndgame', 'endgame'],
+    keyPoints: [
+      'Open board, pawns on both wings: the bishop is better.',
+      'Locked pawns and a bad enemy bishop: the knight is better.',
+      'A knight on the rim can be trapped by a bishop.',
+    ],
+    cover: '8/3b1k2/4p3/1p1pPp2/1P1P1P2/2N1K3/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>The <b>bishop</b> is long-range: it loves open positions and pawns on both wings, and it can stop a passed pawn from far away. The <b>knight</b> is short-range: it loves locked pawns and outposts, and it is strong against a "bad" bishop blocked by its own pawns.</p><p>A knight on the edge is easily <b>dominated</b>: a bishop can take away all its squares.</p>',
-      },
-      {
         title: 'A bad bishop',
-        text: '<p>Black\'s pawns are fixed on light squares, the same colour as his bishop. The bishop has nothing to attack, and the White knight can head for c5, a square no Black pawn or bishop can ever control. This is a typical knight win.</p>',
+        text: '<p>The <b>bishop</b> is long-range: it loves open boards and pawns on both wings. The <b>knight</b> is short-range: it loves locked pawns and outposts.</p><p>Here Black\'s pawns are fixed on light squares, like his bishop. White\'s knight heads for c5, where no black pawn or bishop can ever touch it. A typical knight win.</p>',
         fen: '8/3b1k2/4p3/1p1pPp2/1P1P1P2/2N1K3/8/8 w - - 0 1',
         orientation: 'white',
+        marks: ['c5', 'b5', 'd5', 'f5'],
       },
       {
         title: 'Your turn: trap the knight',
@@ -882,6 +923,7 @@ export default [
         fen: 'n7/4B3/8/8/1K6/8/5P2/7k w - - 0 1',
         orientation: 'white',
         quiz: '1. Bd8 {The bishop covers c7 and b6 at once. The knight is trapped and the White king will win it.}',
+        callout: { kind: 'rule', text: 'A knight on the edge has few squares, and a bishop can take them all away.' },
       },
       {
         title: 'Your turn: another prisoner',
@@ -889,10 +931,6 @@ export default [
         fen: '7k/8/2B5/4K3/8/8/6P1/n7 w - - 0 1',
         orientation: 'white',
         quiz: '1. Ba4 {Covers b3 and c2. The knight cannot move without being taken.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Bishop for open play and pawns on both wings; knight for locked pawns against a bad bishop. Keep knights off the rim.</b></p>',
       },
     ],
   },
@@ -903,24 +941,29 @@ export default [
     level: 'Advanced',
     summary: 'A knight stops a pawn best from in front, and struggles against rook pawns.',
     puzzleThemes: ['knightEndgame', 'advancedPawn'],
+    keyPoints: [
+      'Stop the pawn from in front, or control its next square.',
+      'Knights are slow: count the jumps.',
+      'Rook pawns are the knight\'s hardest opponent.',
+    ],
+    cover: '8/4k2K/8/8/6N1/p7/8/8 w - - 0 1',
     steps: [
       {
-        title: 'The idea',
-        text: '<p>A knight stops a passed pawn best by standing <b>in front of it</b> or controlling a square in front of it. Knights are slow: count the jumps. Against a <b>rook pawn</b> the knight has fewer squares and often fails.</p><p>A useful fact: a knight cannot lose a tempo. If it must move, it changes square colour.</p>',
-      },
-      {
         title: 'Getting in front',
-        text: '<p>White to move. The knight reaches c1, in front of the pawn.</p>',
+        text: '<p>A knight stops a passed pawn best by standing <b>in front of it</b> or controlling the square in front of it. Here it heads for c1.</p>',
         fen: 'k7/7K/8/8/8/2p5/1N6/8 w - - 0 1',
         orientation: 'white',
+        marks: ['c1'],
         moves: '1. Nd3 {Controls c1.} 1... Kb7 2. Nc1 {Blockade. The pawn cannot move and the knight can wait for the king.}',
+        callout: { kind: 'tip', text: 'A knight cannot lose a tempo: every jump changes the colour of its square.' },
       },
       {
         title: 'Your turn',
-        text: '<p>White to move and draw. The a-pawn is two steps from queening.</p>',
+        text: '<p>White to move and draw. The a-pawn is two steps from queening. Count the jumps.</p>',
         fen: '8/4k2K/8/8/6N1/p7/8/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Ne3 {Heading for c2.} 1... a2 2. Nc2 {The knight covers a1 just in time.}',
+        callout: { kind: 'mistake', text: 'Against a rook pawn the knight has fewer squares and often arrives one jump too late.' },
       },
       {
         title: 'Your turn: in front of the pawn',
@@ -928,10 +971,6 @@ export default [
         fen: 'k7/7K/8/8/8/2p5/3N4/8 w - - 0 1',
         orientation: 'white',
         quiz: '1. Nb3 {Controls c1, the square in front of the pawn.}',
-      },
-      {
-        title: 'Rule to remember',
-        text: '<p><b>Knight vs pawn: get in front of the pawn or control its next square, and count the jumps. Beware of rook pawns.</b></p>',
       },
     ],
   },

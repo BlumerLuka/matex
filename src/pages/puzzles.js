@@ -7,6 +7,7 @@ import { store } from '../lib/store.js';
 import { deckDue, updateDeck, deck, schedule } from '../lib/srs.js';
 import { engine, winPct } from '../lib/engine.js';
 import { LESSONS } from '../lib/lessons.js';
+import { logActivity } from '../lib/activity.js';
 
 export const THEME_NAMES = {
   '': 'All themes', hangingPiece: 'Hanging piece', fork: 'Fork', pin: 'Pin', skewer: 'Skewer', discoveredAttack: 'Discovered attack',
@@ -139,7 +140,7 @@ export default function puzzles(app, params, q) {
     const r = rush; rush = null; if (silent) return;
     const best = store.get('rushBest', {}); const isBest = r.score > 0 && r.score > (best[r.kind] ?? 0);
     if (isBest) { best[r.kind] = r.score; store.set('rushBest', best); }
-    store.update('rushHist', [], h => [...h, [Date.now(), r.kind, r.score]].slice(-200));
+    store.update('rushHist', [], h => [...h, [Date.now(), r.kind, r.score]].slice(-200)); if (r.log.length) logActivity('rush', r.log.length);
     r.missed.forEach(p => store.update('pzFailed', {}, f => { f[p[0]] = { ...schedule(f[p[0]] || {}, false), p }; return f; }));
     cur = null; board.set({ fen: board.fen || EMPTY, interactive: false });
     html(panel, `<div class="stack lg" style="height:100%"><div class="center" style="padding:var(--s5) 0"><div class="xs muted">${r.cfg.label}</div><div class="pz-big" style="font-size:64px;margin:var(--s2) 0">${r.score}</div>
@@ -228,7 +229,7 @@ export default function puzzles(app, params, q) {
     if (cur.kind === 'puzzle' && mode !== 'rush') { store.update('pzFailed', {}, f => { f[cur.id] = { ...schedule(f[cur.id] || {}, false), p: cur.p }; return f; }); count(false); }
   }
   function count(ok) {
-    if (st.counted || mode === 'rush') return; st.counted = true;
+    if (st.counted || mode === 'rush') return; st.counted = true; logActivity('pz');
     if (mode === 'rated') {
       const r = store.get('pzRating', 1500);
       const exp = 1 / (1 + Math.pow(10, (cur.rating - r) / 400));
@@ -298,7 +299,7 @@ export default function puzzles(app, params, q) {
       ok = w(a.lines[0]) - (new Chess(fenAfter).isCheckmate() ? 100 : w(b.lines[0])) <= 6;
     }
     if (!ok) { fb('Not good enough. Try again, or look at the solution.', 'bad'); st.failed = true; setButtons('failed'); return later(() => { if (!st.done) retry(); }, 900); }
-    st.done = true; setButtons('done'); updateDeck(it.id, !st.failed);
+    st.done = true; setButtons('done'); updateDeck(it.id, !st.failed); logActivity('pz');
     fb(`<b>${uci === it.best ? 'Best move.' : 'Good move.'}</b> ${st.failed ? 'It comes back soon.' : 'Next review in a few days.'}`, 'ok');
     if (store.get('pzAuto', true) && !st.failed) later(reviewPanel, 1300);
   }
