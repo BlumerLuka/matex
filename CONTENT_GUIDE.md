@@ -26,10 +26,28 @@ export default [
       { title: 'Your turn', text: '<p>White to move. Win material.</p>', fen: '<FEN>', orientation: 'white',
         quiz: '1. Nc7+ Kd8 2. Nxa8' },  // user must play the side-to-move moves; the other side's replies are auto-played.
                                          // Only include quizzes where the user's moves are clearly the only good moves (Stockfish-verified).
+      { title: 'Your turn', text: '<p>...</p>', fen: '<FEN>', last: 'd1d2',          // optional: highlight the opponent's last move
+        hint: 'Text shown on the first Hint click.',                                  // optional: 2nd click marks the piece to move
+        quiz: '...' },
+      { title: 'Question: ...', text: '<p>...</p>', fen: '<FEN>',                   // fen optional; arrows/marks work too
+        choice: { q: 'What is White threatening?', options: ['...', '...', '...'], answer: 1,   // answer = index
+                  why: ['feedback if option 0 is picked', '', '...'],            // optional, one per option
+                  explain: 'Shown when the right option is picked.' } },
     ],
+    // optional: replace the puzzle-theme buttons on the summary card (for lessons with no puzzle theme)
+    practice: [{ href: '#/games', label: 'Review your last game', icon: 'games' }],
+    practiceText: 'One line under the summary, telling the learner what to do next.',
   },
 ];
 ```
+
+Lesson shape that works: plain intro (what it is, why it wins games) -> example -> "How to spot it" checklist ->
+3 or more exercises from easy to harder (move quizzes or `choice` questions) -> keyPoints. Use `choice` for ideas an
+engine cannot check (plans, which piece is worst, tagging a mistake); use `quiz` only when the move is clearly best.
+The lesson page counts exercises solved first time (no hint, no answer) and lets the learner retry the missed ones.
+
+Note: `npm run validate` does not catch a FEN where the side NOT to move is in check (an illegal position).
+Stockfish then answers `bestmove (none)`; check new FENs for that.
 
 ## Openings: `src/content/openings.js`
 ```js

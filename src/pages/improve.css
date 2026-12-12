@@ -1,0 +1,44 @@
+/* Road to 2000 (#/improve). Everything is prefixed rd- so it cannot clash with other pages. */
+.rd-me { display: flex; flex-direction: column; gap: var(--s4); }
+.rd-est { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--acc-soft); }
+.rd-est > .i { color: var(--acc); flex-shrink: 0; margin-top: 2px; }
+.rd-now { gap: var(--s3); }
+
+.rd-pr h3 { font-size: 15px; }
+.rd-pr .tag { flex-shrink: 0; }
+
+.rd-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+@media (max-width: 900px) { .rd-stages { grid-template-columns: 1fr; } }
+.rd-stage { display: flex; flex-direction: column; gap: var(--s2); }
+.rd-stage.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+.rd-stage h3 { font-size: 16px; }
+.rd-range { text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.rd-focus { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.rd-done { display: flex; gap: var(--s2); align-items: flex-start; margin-top: auto; padding-top: var(--s2); border-top: 1px solid var(--line); }
+.rd-done .i { color: var(--good); flex-shrink: 0; margin-top: 2px; }
+.rd-beyond { margin-top: var(--s3); display: flex; flex-direction: column; gap: var(--s2); border-style: dashed; }
+
+.rd-ww { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s4); margin-bottom: var(--s5); max-width: 980px; }
+@media (max-width: 760px) { .rd-ww { grid-template-columns: 1fr; } }
+.rd-lbl { display: flex; align-items: center; gap: var(--s2); font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .06em; color: var(--tc, var(--muted)); margin-bottom: var(--s2); }
+.rd-lbl .tag { text-transform: none; letter-spacing: 0; font-size: 11px; }
+.rd-links { margin-top: var(--s2); }
+.rd-links .btn { margin-top: 0; }
+
+.rd-ctl { gap: var(--s5); align-items: flex-start; }
+.rd-ctl .seg { flex-wrap: wrap; }
+.rd-bars { display: flex; flex-direction: column; gap: 2px; }
+.rd-bar { display: grid; grid-template-columns: 110px minmax(80px, 1fr) 80px minmax(0, 1.4fr); gap: var(--s3); align-items: center; padding: 8px 10px; border-radius: var(--r-sm); color: var(--text); }
+.rd-bar:hover { background: var(--surf2); text-decoration: none; }
+.rd-bn { font-weight: 600; font-size: 14px; }
+.rd-bt { height: 8px; border-radius: 99px; background: var(--surf2); overflow: hidden; }
+.rd-bt i { display: block; height: 100%; border-radius: 99px; background: var(--acc); }
+.rd-bm { font-size: 13px; text-align: right; }
+@media (max-width: 700px) {
+  .rd-bar { grid-template-columns: 90px minmax(0, 1fr) 70px; }
+  .rd-bh { grid-column: 1 / -1; }
+}
+
+.rd-src { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); font-size: 14px; }
+.rd-src li { display: flex; gap: var(--s2); align-items: baseline; }
+.rd-src .tag { flex-shrink: 0; min-width: 92px; justify-content: center; }

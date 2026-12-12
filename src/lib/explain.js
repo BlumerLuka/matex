@@ -111,6 +111,29 @@ export function motifs(fen, uci) {
   return { tags, info };
 }
 
+// Is this move a sacrifice? After it, one of your pieces (knight or bigger) can be taken and you would end up at
+// least 2 points down on that exchange, counting what your move captured. Returns the piece given, or null.
+// Used for "brilliant" moves; the engine decides if the sacrifice works.
+export function sacrifice(fen, uci) {
+  const c = new Chess(fen); const side = c.turn();
+  if (c.inCheck()) return null; // getting out of check is forced, not a sacrifice
+  const m = uciMove(c, uci); if (!m || c.isCheckmate()) return null;
+  const gained = (m.captured ? VAL[m.captured] : 0) + (m.promotion ? VAL[m.promotion] - 1 : 0);
+  const replies = c.moves({ verbose: true });
+  let best = null;
+  for (const sq of SQS) {
+    const pc = c.get(sq);
+    if (!pc || pc.color !== side || pc.type === 'k' || pc.type === 'p' || !isHanging(c, sq)) continue;
+    const caps = replies.filter(r => r.to === sq && r.captured);
+    if (!caps.length) continue;
+    const cheapest = Math.min(...caps.map(r => VAL[r.piece] || 100));
+    const lost = c.attackers(sq, side).length ? VAL[pc.type] - Math.min(cheapest, VAL[pc.type]) : VAL[pc.type];
+    const net = lost - gained;
+    if (net >= 2 && (!best || net > best.net)) best = { sq, piece: pc.type, net, moved: sq === m.to };
+  }
+  return best;
+}
+
 const an = n => (/^[aeiou]/.test(n) ? 'an ' : 'a ') + n;
 const pieceList = arr => arr.map(t => `${t.type === 'k' ? 'king' : NAME[t.type]}`).join(' and ');
 

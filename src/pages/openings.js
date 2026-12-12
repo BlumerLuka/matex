@@ -11,6 +11,9 @@ import { schedule } from '../lib/srs.js';
 import { buildTree, pathOf, keyOf, moverOf, nodeByKey, drillPositions, numbered, miniBoard, commonPrefixFen } from '../lib/optree.js';
 import { describeMove } from '../lib/explain.js';
 import { logActivity } from '../lib/activity.js';
+import { namedOpening, namedHref } from './opening-named.js';
+import { searchOpenings, warmSearch } from '../lib/opening-search.js';
+import './openings.css';
 
 const REC = ['italian', 'london', 'caro-kann', 'pirc', 'qgd', 'slav'];
 // Top level: what the world's best play. Club: practical choices that score well up to 2000 with less theory.
@@ -23,7 +26,7 @@ const epd = fen => fen.split(' ').slice(0, 4).join(' ');
 const known = o => { const t = buildTree(o); const pos = drillPositions(t.root, o.side); const s = store.get('opPos', {})[o.id] || {}; return [pos.filter(n => (s[keyOf(n)]?.box || 0) >= 2).length, pos.length]; };
 const fbHtml = (t, c = '') => `<div class="fb ${c} fade-in">${c === 'ok' ? icon('check', 'sm') : c === 'bad' ? icon('x', 'sm') : icon('info', 'sm')}<span>${t}</span></div>`;
 
-export function openingList(app) {
+export function openingList(app, _args, q = new URLSearchParams()) {
   const groups = [
     ['Openings for White', o => o.side === 'white'],
     ['Black against 1.e4', o => o.side === 'black' && /e4/.test(o.vs || '')],
@@ -31,27 +34,50 @@ export function openingList(app) {
     ['Black against 1.c4 and 1.Nf3', o => o.side === 'black' && !/e4/.test(o.vs || '') && /c4|Nf3/.test(o.vs || '')],
   ];
   let lvl = store.get('opTier', 'all');
-  html(app, `<div class="ph"><div><h1>Openings</h1><p class="sub">Pick one opening for White, one answer to 1.e4 and one to 1.d4. Learn why every move is played, then practise until the moves are automatic. Below 2000 that is all you need.</p></div>
-    <div class="actions"><button class="btn" id="addbtn">${icon('plus', 'sm')}Add your own</button></div></div>
-    <div class="card hidden stack" id="addbox" style="margin-bottom:var(--s4)"><h3>Add your own opening</h3><p class="small muted">One line per row, for example <span class="mono">1. e4 e5 2. Nf3 Nc6 3. Bc4 {why this move}</span>. You get the same Learn, Practice and Variations tools.</p>
-      <div class="grid g3"><div class="field"><label>Name</label><input class="input" id="cname" placeholder="e.g. My Sicilian"/></div><div class="field"><label>You play</label>${seg('cside', [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }], 'white', 'wide')}</div><div class="field"><label>Lichess name</label><input class="input" id="cprefix" placeholder="Optional"/></div></div>
-      <div class="field"><label>Lines</label><textarea class="input" id="clines" placeholder="1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6"></textarea></div>
-      <div class="row"><button class="btn pri" id="cadd">Add opening</button><span id="cerr" class="small bad"></span></div></div>
-    <div class="row" style="margin-bottom:var(--s2)">${seg('tier', [{ value: 'all', label: 'All' }, { value: 'top', label: 'Top level' }, { value: 'club', label: 'Club level' }], lvl)}<span class="xs muted">Top level: what the best players use. Club level: simpler setups that score well up to 2000.</span></div>
-    <div id="ogroups"></div>`);
+  const CHIPS = ['Sicilian Najdorf', 'Caro-Kann', 'London System', 'Queen\'s Gambit', 'King\'s Indian', 'Italian Game', 'French Defense', 'Ruy Lopez', 'Scandinavian', 'English Opening'];
+  html(app, `<div class="ph"><div><h1>Openings</h1><p class="sub">Search any named opening, from the Sicilian Najdorf to the Englund Gambit. Every move is explained step by step. Openings marked Full course also come with many lines and spaced practice.</p></div></div>
+    <div class="card os-search"><div class="input-wrap">${icon('search')}<input class="input" id="osq" type="search" placeholder="Search by name or moves, for example Caro-Kann or 1. d4 Nf6 2. c4 e6" autocomplete="off" spellcheck="false" value="${esc(q.get('q') || '')}"/></div>
+      <div class="os-chips">${CHIPS.map(c => `<button type="button" class="chip" data-q="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+    <div id="osres" class="hidden"></div>
+    <div id="obrowse"><div class="row" style="margin-bottom:var(--s2)">${seg('tier', [{ value: 'all', label: 'All' }, { value: 'top', label: 'Top level' }, { value: 'club', label: 'Club level' }], lvl)}<span class="xs muted">Full courses. Top level: what the best players use. Club level: simpler setups that score well up to 2000.</span></div>
+    <div id="ogroups"></div></div>`);
   const drawGroups = () => { $('#ogroups', app).innerHTML = groups.map(([t, f]) => { const os = allOpenings().filter(f).filter(o => lvl === 'all' || tier(o) === lvl || tier(o) === 'own'); return os.length ? `<div class="sec-title"><h2>${t}</h2></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${os.map(card).join('')}</div>` : ''; }).join(''); };
   drawGroups();
-  let cside = 'white';
-  bindSegs(app, (k, v) => { if (k === 'tier') { lvl = v; store.set('opTier', v); drawGroups(); } else cside = v; });
-  $('#addbtn', app).onclick = () => $('#addbox', app).classList.toggle('hidden');
-  $('#cadd', app).onclick = () => {
-    const name = $('#cname', app).value.trim(); const rows = $('#clines', app).value.split('\n').map(s => s.trim()).filter(Boolean);
-    if (!name || !rows.length) return ($('#cerr', app).textContent = 'Add a name and at least one line.');
-    for (const [i, r] of rows.entries()) { const p = parseLine(START_FEN, r); if (p.error) return ($('#cerr', app).textContent = `Line ${i + 1}: ${p.error}`); }
-    const o = { id: 'custom-' + Date.now(), name, side: cside, vs: cside === 'white' ? 'all' : '1.e4', custom: true, difficulty: 'Custom', style: 'Your own',
-      explorer: $('#cprefix', app).value.trim() ? [$('#cprefix', app).value.trim()] : [], why: '', ideas: [], lines: rows.map((r, i) => ({ name: `Line ${i + 1}: ${parseLine(START_FEN, r).moves.slice(0, 6).map(m => m.san).join(' ')}`, moves: r })) };
-    store.set('customOpenings', [...custom(), o]); location.hash = `#/opening/${o.id}`;
+  bindSegs(app, (k, v) => { if (k === 'tier') { lvl = v; store.set('opTier', v); drawGroups(); } });
+
+  // Search: curated full courses first, then every named line from the Lichess database.
+  const input = $('#osq', app), res = $('#osres', app), browse = $('#obrowse', app);
+  const PAGE = 30; let shown = PAGE, hits = [], token = 0, timer = null;
+  const movesStr = sans => sans.map((s, i) => (i % 2 ? s : `${i / 2 + 1}. ${s}`)).join(' ');
+  const rowHtml = r => `<a class="op-row os-row" href="${r.curated ? `#/opening/${encodeURIComponent(r.id)}` : namedHref(r.key)}">
+      <div class="os-mini">${miniBoard(r.curated ? r.fen : r.epd, r.curated ? r.side : 'white')}</div>
+      <div class="grow" style="min-width:0"><div class="row nw" style="gap:6px">${r.eco ? `<span class="tag mono">${esc(r.eco)}</span>` : ''}<b class="ell">${esc(r.name)}</b>${r.curated ? '<span class="tag acc">Full course</span>' : ''}</div>
+        <div class="xs muted mono moves-txt">${r.sans.length ? esc(movesStr(r.sans)) : 'Several move orders'}</div></div>${icon('chevRight', 'sm')}</a>`;
+  const paint = () => {
+    const qq = input.value.trim();
+    res.innerHTML = hits.length ? `<div class="os-head"><h2 style="font-size:18px">Results</h2><span class="small muted">${plural(hits.length, 'opening')}</span></div><div class="card"><div class="os-list">${hits.slice(0, shown).map(rowHtml).join('')}</div>${hits.length > shown ? '<button class="btn os-more" id="osmore">Show more</button>' : ''}</div>`
+      : `<div class="card">${empty('search', 'No opening found', `Nothing matches "${esc(qq)}". Try a shorter name, like "Sicilian", or moves like "1. e4 c5".`)}</div>`;
+    $('#osmore', res)?.addEventListener('click', () => { shown += PAGE; paint(); });
   };
+  const run = async () => {
+    const qq = input.value.trim(); const t = ++token;
+    history.replaceState(null, '', qq ? `#/openings?q=${encodeURIComponent(qq)}` : '#/openings');
+    res.classList.toggle('hidden', !qq); browse.classList.toggle('hidden', !!qq);
+    if (!qq) return;
+    if (!hits.length) res.innerHTML = '<div class="card"><div class="loading"><div class="spinner"></div><span>Searching</span></div></div>';
+    const r = await searchOpenings(qq); if (t !== token) return;
+    hits = r; shown = PAGE; paint();
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 90); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const a = $('.os-row', res); if (a && !res.classList.contains('hidden')) location.hash = a.getAttribute('href'); }
+    else if (e.key === 'Escape') { input.value = ''; run(); }
+  });
+  $$('[data-q]', app).forEach(b => b.onclick = () => { input.value = b.dataset.q; run(); input.focus(); });
+  warmSearch();
+  if (input.value) run();
+  return () => clearTimeout(timer);
+
   function card(o) {
     const t = buildTree(o); const [k, n] = known(o);
     return `<a class="card lcard" href="#/opening/${encodeURIComponent(o.id)}" style="gap:var(--s3)">
@@ -64,6 +90,7 @@ export function openingList(app) {
 }
 
 export function opening(app, [id], q) {
+  if (String(id || '').startsWith('eco-')) return namedOpening(app, String(id).slice(4), q);
   const o = findOpening(decodeURIComponent(id || ''));
   if (!o) { html(app, `<div class="card">${empty('openings', 'Opening not found', '', '<a class="btn" href="#/openings">All openings</a>')}</div>`); return; }
   const { root, lines } = buildTree(o);

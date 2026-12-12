@@ -15,7 +15,7 @@ let pullP = Promise.resolve();
 // Resolves when the latest pull of your saved progress has finished (after sign-in or page load).
 export const whenPulled = () => pullP;
 
-async function client() {
+export async function client() {
   if (!syncEnabled()) return null;
   if (!sb) { const { createClient } = await import('@supabase/supabase-js'); sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true } }); }
   return sb;

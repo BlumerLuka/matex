@@ -1,6 +1,6 @@
 // Home: what to do next, your recent games as boards, and quick ways into training. Few numbers, no streaks.
 import { Chess } from 'chess.js';
-import { $, $$, esc, html, icon, tcIcon, fmtDate, plural } from '../ui.js';
+import { $, $$, esc, html, icon, tcIcon, fmtDate, plural, toast } from '../ui.js';
 import { profile } from '../lib/profile.js';
 import { store } from '../lib/store.js';
 import { recentGames, gameRow, playerStats } from '../lib/chesscom.js';
@@ -12,6 +12,7 @@ import { miniBoard } from '../lib/optree.js';
 import { reviewing } from '../lib/autoreview.js';
 import { createBoard, colorOf } from '../lib/board.js';
 import { play } from '../lib/sound.js';
+import { addNote } from './notes.js';
 
 const LV = ['Core', 'Club', 'Advanced'];
 const finalFen = pgn => { try { const c = new Chess(); c.loadPgn(pgn); return c.fen(); } catch { return null; } };
@@ -65,10 +66,25 @@ export default function home(app) {
     </a>
 
     <div class="toolrow">
+      <a href="#/drills">${icon('target', 'sm')}Training drills</a>
+      <a href="#/improve">${icon('book', 'sm')}Road to 2000</a>
+      <a href="#/scout">${icon('profile', 'sm')}Scout an opponent</a>
+      <a href="#/repertoire">${icon('openings', 'sm')}Your repertoire</a>
       <a href="#/board">${icon('analyse', 'sm')}Analysis board</a>
       <a href="#/train/endgames">${icon('target', 'sm')}Endgame trainer</a>
       <a href="#/train/coords">${icon('move', 'sm')}Board vision</a>
+    </div>
+
+    <div class="card hnote">
+      <div class="hnote-h"><b>Ideas for Matex?</b><a class="small" href="#/notes">All notes</a></div>
+      <div class="hnote-f"><input id="hnote" maxlength="2000" placeholder="What should Matex do better?"/><button class="btn pri" id="hnotesend">Send</button></div>
     </div>`);
+  const sendNote = async () => {
+    const el = $('#hnote', app); if (el.value.trim().length < 3) return;
+    try { await addNote(el.value); el.value = ''; toast('Thanks, your note is in.'); } catch (e) { toast(e.message); }
+  };
+  $('#hnotesend', app).onclick = sendNote;
+  $('#hnote', app).onkeydown = e => { if (e.key === 'Enter') sendNote(); };
 
   // What to do next: a new review, mistakes to fix, or play a game
   function nextUp(rows) {

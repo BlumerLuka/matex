@@ -1,0 +1,30 @@
+/* Game review extras: clock chart, tools row, brilliant/great box, Guess the move. */
+.rv-tools { display: flex; align-items: center; gap: var(--s1); flex-wrap: wrap; margin-top: var(--s2); }
+.rv-tools .btn.on { background: var(--acc-soft); color: var(--text); border-color: var(--acc); }
+.rv-clock { margin-top: var(--s2); padding: var(--s2) var(--s3); background: var(--surf); border: 1px solid var(--line); border-radius: var(--r); }
+.rv-clock .k { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-left: 6px; }
+.rv-clock .k:first-child { margin-left: 0; }
+.rv-clock .k.me { background: var(--acc); } .rv-clock .k.op { background: #4a525d; } .rv-clock .k.low { background: var(--bad); }
+.rv-bars { display: block; width: 100%; height: 56px; margin-top: 6px; cursor: pointer; }
+.rv-bars rect { transition: opacity var(--dur-fast) var(--ease); }
+.rv-bars rect.me { fill: var(--acc); } .rv-bars rect.op { fill: #4a525d; }
+.rv-bars rect.me.low { fill: var(--bad); } .rv-bars rect.op.low { fill: color-mix(in srgb, var(--bad) 45%, #4a525d); }
+.rv-bars rect.on { stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.rv-bars rect:hover { opacity: .75; }
+.rv-bars .mid { stroke: var(--line2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rv-bars .curl { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.rv-thinks { gap: 6px; margin-top: 6px; align-items: center; }
+.rv-thinks .chip { padding: 2px 9px; font-size: 12px; }
+.rv-star { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r); background: color-mix(in srgb, var(--c) 12%, transparent); border-left: 3px solid var(--c); }
+.rv-score { display: flex; align-items: baseline; gap: 6px; margin-top: var(--s3); font-size: 13px; }
+.rv-score b { font-size: 22px; letter-spacing: -.02em; }
+#gfb:not(:empty) { margin-top: var(--s3); }
+.rv-cmp { display: flex; align-items: baseline; gap: var(--s2); font-size: 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.rv-cmp:last-child { border-bottom: 0; }
+.rv-cmp i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; align-self: center; }
+.rv-cmp .k { color: var(--muted); font-size: 12px; width: 70px; flex-shrink: 0; }
+.rv-gtm-cta { display: flex; align-items: center; gap: var(--s4); margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); }
+@media (max-width: 600px) {
+  .rv-tools .grow { display: none; }
+  .rv-gtm-cta { flex-direction: column; align-items: flex-start; gap: var(--s2); }
+}

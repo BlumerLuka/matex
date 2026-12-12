@@ -2,7 +2,7 @@
 // Used by the game page (full analysis) and the stats page (quick analysis of many games).
 import { Chess } from 'chess.js';
 import { engine, Engine, winPct } from './engine.js';
-import { explain, motifs } from './explain.js';
+import { explain, sacrifice } from './explain.js';
 import { bookIndex } from './openings-db.js';
 import { store } from './store.js';
 import { addToDeck } from './srs.js';
@@ -24,6 +24,12 @@ export const resultFor = (g, user) => {
   return me.result === 'win' ? 'w' : DRAWS.includes(me.result) ? 'd' : 'l';
 };
 
+// "[%clk 0:09:58.4]" in a move comment -> seconds left (598.4), or null.
+export function parseClock(comment) {
+  const m = /\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(comment || '');
+  return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null;
+}
+
 export async function parseGame(pgn, user) {
   const chess = new Chess();
   chess.loadPgn(pgn);
@@ -37,13 +43,13 @@ export async function parseGame(pgn, user) {
   const u = (user || '').toLowerCase();
   const userColor = (H.Black || '').toLowerCase() === u ? 'b' : 'w';
   const plies = hist.map((m, i) => {
-    const clkM = /\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(comments[m.after] || '');
-    const clock = clkM ? +clkM[1] * 3600 + +clkM[2] * 60 + +clkM[3] : null;
+    const clock = parseClock(comments[m.after]);
     return { i, san: m.san, uci: m.from + m.to + (m.promotion || ''), from: m.from, to: m.to, fenBefore: m.before, fenAfter: m.after, color: m.color, clock };
   });
   plies.forEach((p, i) => {
+    // The clock after a move already includes the increment, so add it back to get the thinking time.
     const prev = i >= 2 ? plies[i - 2].clock : initial;
-    p.spent = p.clock !== null && prev !== null ? Math.max(0, prev - p.clock + (i >= 2 ? inc : 0)) : null;
+    p.spent = p.clock !== null && prev !== null ? Math.max(0, prev - p.clock + inc) : null;
   });
   const book = await bookIndex();
   let inBook = true;
@@ -83,19 +89,31 @@ export function classify(plies, evals, i) {
   // match chess.com's numbers: tested on 12 games, average gap 3 points instead of 7 (Dec 2026).
   p.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.075 * p.loss) - 3.1669));
   const isBest = best?.pv?.[0] === p.uci;
+  p.sac = null; p.only = null;
   if (p.book) p.cls = 'book';
   else if (isBest) {
     const second = before.lines[1];
-    const only = second && winFor(second, me) < wb - 15 && wb > 30;
+    const only = second?.pv?.[0] && winFor(second, me) < wb - 15 && wb > 30 && !obviousRecapture(plies, i);
     p.cls = only ? 'great' : 'best';
-    if (only && wa >= 45) { try { if (motifs(p.fenBefore, p.uci).tags.includes('sac')) p.cls = 'brilliant'; } catch {} }
+    if (only) p.only = { uci: second.pv[0], drop: Math.round(wb - winFor(second, me)) };
   } else if (p.loss < 2) p.cls = 'excellent';
   else if (p.loss < 6) p.cls = 'good';
   else if (p.loss < 12) p.cls = 'inaccuracy';
   else if (p.loss < 20) p.cls = 'mistake';
   else p.cls = 'blunder';
+  // Brilliant: a real sacrifice (material can be taken) that is the best or nearly best move and keeps the game
+  // going your way. Not given when you were already completely winning or when the move mates at once.
+  if (isBrilliant(p, wb, wa)) { try { const s = sacrifice(p.fenBefore, p.uci); if (s) { p.cls = 'brilliant'; p.sac = s; } } catch {} }
   const prev = plies[i - 1];
   if (prev && ['mistake', 'blunder'].includes(prev.cls) && p.loss >= 10 && wa < 70 && wa > 20) p.cls = 'miss';
+}
+// Pure rule, kept separate so it can be tested: near-best, not book, the position holds after the move.
+export const isBrilliant = (p, wb, wa) => !p.book && (p.cls === 'best' || p.cls === 'great' || (p.cls === 'excellent' && p.loss < 1.5)) && wa >= 30 && wb <= 97;
+// Taking back on the square where the opponent just captured is the only move, but it is not "great".
+function obviousRecapture(plies, i) {
+  const p = plies[i], prev = plies[i - 1];
+  if (!prev || prev.to !== p.to) return false;
+  try { return !!new Chess(prev.fenBefore).get(prev.to) && !!new Chess(p.fenBefore).get(p.to); } catch { return false; }
 }
 
 export function accuracy(plies, color, phase) {
@@ -174,7 +192,7 @@ export function saveSummary(G, game) {
     counts: { blunder: count('blunder'), mistake: count('mistake'), inaccuracy: count('inaccuracy'), miss: count('miss'), best: count('best'), brilliant: count('brilliant'), great: count('great') },
     tags, lowTime, moves: Math.ceil(plies.length / 2),
     date: H.Date, t: game.endTime || Date.parse((H.UTCDate || H.Date || '').replace(/\./g, '-')) || Date.now(), tc: game.timeClass || '', opening: openingTitle,
-    opp: userColor === 'w' ? H.Black : H.White, url: game.url, at: Date.now(), full: !!plies.find(p => p.explanation),
+    opp: userColor === 'w' ? H.Black : H.White, oppR: +(userColor === 'w' ? H.BlackElo : H.WhiteElo) || null, url: game.url, at: Date.now(), full: !!plies.find(p => p.explanation),
   };
   if (sum.full && !store.get('analysed', {})[game.id]?.full) logActivity('gm');
   store.update('analysed', {}, all => { all[game.id] = { ...(all[game.id] || {}), ...sum, reasons: all[game.id]?.reasons, full: sum.full || all[game.id]?.full }; return all; });
@@ -191,4 +209,63 @@ function lru(key) {
   const keys = store.update('anKeys', [], k => [key, ...k.filter(x => x !== key)]);
   for (const k of keys.slice(60)) localStorage.removeItem('ct:' + k);
   store.set('anKeys', keys.slice(0, 60));
+}
+
+// Clock usage for one game. Needs [%clk] comments (chess.com live games have them). Returns null without clock data.
+export function clockStats(G) {
+  const { plies, userColor, initial } = G;
+  if (!initial || !plies.some(p => p.clock != null)) return null;
+  const moveNo = p => Math.ceil((p.i + 1) / 2);
+  const low = initial * 0.1;
+  const mine = plies.filter(p => p.color === userColor && p.spent != null);
+  const total = mine.reduce((a, p) => a + p.spent, 0);
+  const longest = mine.filter(p => p.spent >= 1).sort((a, b) => b.spent - a.spent).slice(0, 3);
+  const trouble = c => plies.filter(p => p.color === c && p.clock != null && p.clock < low);
+  const tMe = trouble(userColor), tOpp = trouble(userColor === 'w' ? 'b' : 'w');
+  // The stretch of 6 of your moves where most of your time went.
+  let win = null; const W = Math.min(6, mine.length);
+  if (W >= 3 && total > 0) for (let k = 0; k + W <= mine.length; k++) {
+    const sum = mine.slice(k, k + W).reduce((a, p) => a + p.spent, 0);
+    if (!win || sum > win.sum) win = { sum, from: moveNo(mine[k]), to: moveNo(mine[k + W - 1]), share: sum / total };
+  }
+  return {
+    total, avg: mine.length ? total / mine.length : null, longest, low,
+    maxSpent: Math.max(1, ...plies.map(p => p.spent || 0)),
+    trouble: { me: tMe.length, opp: tOpp.length, firstMe: tMe[0] ? moveNo(tMe[0]) : null },
+    window: win, line: win && mine.length >= 12 && win.share >= 0.2 ? `You spent ${Math.round(win.share * 100)}% of your time on moves ${win.from}-${win.to}.` : '',
+  };
+}
+
+// The game as PGN with Matex verdicts as NAGs and comments, ready for lichess or a chess program.
+const NAG = { brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
+const VERDICT = { brilliant: 'Brilliant', great: 'Great move', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Missed chance', blunder: 'Blunder' };
+const fmtClk = s => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h}:${String(m).padStart(2, '0')}:${(x < 10 ? '0' : '') + (Number.isInteger(x) ? x : x.toFixed(1))}`; };
+const sanOf = (fen, uci) => { try { return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined }).san; } catch { return null; } };
+export function annotatedPgn(G) {
+  const { H, plies, startFen } = G; const evals = G.evals || [];
+  const keys = ['Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result', 'WhiteElo', 'BlackElo', 'TimeControl', 'ECO', 'Termination', 'SetUp', 'FEN'];
+  const head = keys.filter(k => H[k]).map(k => `[${k} "${String(H[k]).replace(/"/g, "'")}"]`);
+  head.push('[Annotator "Matex"]');
+  const aw = accuracy(plies, 'w'), ab = accuracy(plies, 'b');
+  const toks = [];
+  if (aw != null && ab != null) toks.push(`{Matex review. Accuracy: White ${aw.toFixed(1)}, Black ${ab.toFixed(1)}.}`);
+  const startNo = +(startFen.split(' ')[5]) || 1;
+  plies.forEach((p, k) => {
+    const n = startNo + Math.floor((k + (startFen.split(' ')[1] === 'b' ? 1 : 0)) / 2);
+    if (p.color === 'w') toks.push(`${n}.`); else if (k === 0 || toks.at(-1)?.startsWith('{')) toks.push(`${n}...`);
+    toks.push(p.san + (NAG[p.cls] ? ' ' + NAG[p.cls] : ''));
+    const bits = [];
+    if (VERDICT[p.cls]) {
+      const best = evals[p.i]?.lines?.[0]?.pv?.[0];
+      const bs = best && best !== p.uci ? sanOf(p.fenBefore, p.explanation?.better?.uci || best) : null;
+      bits.push(`${VERDICT[p.cls]}.${bs ? ` Best was ${bs}.` : ''}${p.explanation?.headline ? ' ' + p.explanation.headline + '.' : ''}`);
+    }
+    if (p.clock != null) bits.push(`[%clk ${fmtClk(p.clock)}]`);
+    if (bits.length) toks.push(`{${bits.join(' ')}}`);
+  });
+  toks.push(H.Result || '*');
+  const lines = []; let line = '';
+  for (const t of toks) { if (line && (line + ' ' + t).length > 80) { lines.push(line); line = t; } else line = line ? line + ' ' + t : t; }
+  if (line) lines.push(line);
+  return head.join('\n') + '\n\n' + lines.join('\n') + '\n';
 }

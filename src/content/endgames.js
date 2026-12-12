@@ -167,7 +167,7 @@ export default [
     steps: [
       {
         title: 'Draw the square',
-        text: '<p>Can the king catch the pawn? Draw a square from the pawn to its promotion square, the same size sideways: here a4 to e8.</p><p>If the king is inside, or can step in on its move, <b>it catches the pawn</b>.</p>',
+        text: '<p>In endgames you often need to know, fast, whether a king can catch a passed pawn. Counting moves one by one is slow and easy to get wrong. The square rule answers it in one look.</p><p>Draw a square from the pawn to its promotion square, the same size sideways: here a4 to e8.</p><p>If the king is inside, or can step in on its move, <b>it catches the pawn</b>.</p>',
         fen: '8/8/8/5k2/P7/8/8/7K b - - 0 1',
         orientation: 'white',
         arrows: [['a4', 'e4', 'yellow'], ['e4', 'e8', 'yellow'], ['e8', 'a8', 'yellow']],
@@ -195,6 +195,28 @@ export default [
         quiz: '1... Kd5 {The only move into the square a5-d8.} 2. a6 Kc6 3. a7 Kb7',
       },
       {
+        title: 'Your turn',
+        text: '<p>White to move. Can your king catch the black a-pawn? Draw the square first: a5 to e5, down to e1.</p>',
+        fen: '8/8/5K2/p7/8/8/8/7k w - - 0 1',
+        orientation: 'white',
+        hint: 'Only one king move lands inside the square.',
+        quiz: '1. Ke5 {The only square inside. Now the square shrinks with the pawn and the king stays in it: 1...a4 2.Kd4 a3 3.Kc3 and the pawn is caught.}',
+      },
+      {
+        title: 'Question: use the square',
+        text: '<p>Black to move. White has a passed pawn on h4, the black king is on c4.</p>',
+        fen: '8/8/8/8/2k4P/8/8/6K1 b - - 0 1',
+        orientation: 'white',
+        arrows: [['h4', 'd4', 'yellow'], ['d4', 'd8', 'yellow'], ['d8', 'h8', 'yellow']],
+        choice: {
+          q: 'Can the black king catch the pawn?',
+          options: ['Yes: it can step into the square with ...Kd5 or ...Kd4', 'No: it is outside the square', 'Only if White blunders'],
+          answer: 0,
+          why: ['', 'The square of h4 runs from d4 to h8. The king on c4 is one step away from it, and it is Black to move.', 'No help needed: count the square.'],
+          explain: 'The square is d4 to h4 to h8 to d8. Black steps in with ...Kd5 and stays inside as the pawn runs. With White to move, h5 would shrink the square first and the pawn would queen.',
+        },
+      },
+      {
         title: 'Your turn: the Reti study',
         text: '<p>White to move and draw. The white king is outside the square of the h-pawn and the c-pawn looks lost. Is there a way to chase both?</p>',
         fen: '7K/8/k1P5/7p/8/8/8/8 w - - 0 1',
@@ -220,7 +242,7 @@ export default [
     steps: [
       {
         title: 'Key squares',
-        text: '<p>Every pawn has <b>key squares</b>. If the attacking king reaches one, the pawn queens, whoever is to move.</p><p>For a pawn on the 2nd to 4th rank they are the three squares two ranks in front of it: here c6, d6 and e6.</p>',
+        text: '<p>King and one pawn against a lone king is the endgame everything else turns into. If you trade down into it, you must know in advance whether it wins. Two ideas decide it: key squares and the opposition.</p><p>Every pawn has <b>key squares</b>. If the attacking king reaches one, the pawn queens, whoever is to move.</p><p>For a pawn on the 2nd to 4th rank they are the three squares two ranks in front of it: here c6, d6 and e6.</p>',
         fen: '3k4/8/8/8/3P4/3K4/8/8 w - - 0 1',
         orientation: 'white',
         marks: ['c6', 'd6', 'e6'],
@@ -240,6 +262,19 @@ export default [
         fen: '8/3k4/8/3K4/3P4/8/8/8 w - - 0 1',
         orientation: 'white',
         moves: '1. Kc5 Kc7 {Black copies the king move.} 2. d5 Kd7 3. d6 Kd8 {Back to the square in front of the pawn.} 4. Kc6 Kc8 5. d7+ Kd8 6. Kd6 {Stalemate: draw.}',
+      },
+      {
+        title: 'Question: who has it?',
+        text: '<p>The kings stand face to face on d4 and d6, one square apart. It is White to move.</p>',
+        fen: '8/8/3k4/8/3K4/3P4/8/8 w - - 0 1',
+        orientation: 'white',
+        choice: {
+          q: 'Who has the opposition?',
+          options: ['White, because White is to move', 'Black, because it is not Black\'s move', 'Nobody, the pawn is in the way'],
+          answer: 1,
+          why: ['Having the move is the problem here: White must step aside and let the black king forward.', '', 'The pawn on d3 is behind the white king, it does not change anything.'],
+          explain: 'The side that does NOT have to move has the opposition. Here White must give way, so Black keeps the white king away from the key squares.',
+        },
       },
       {
         title: 'Your turn: defend',
@@ -652,12 +687,39 @@ export default [
     steps: [
       {
         title: 'Building the bridge',
-        text: '<p>The <b>Lucena position</b>: pawn on the 7th, your king on the queening square, the enemy king cut off, and the enemy rook stops your king from walking out. White to move wins.</p>',
+        text: '<p>Rook endgames are the most common endgames in real games, and many of them come down to rook and pawn against rook. Two positions decide almost all of them: <b>Lucena</b> (how to win) and <b>Philidor</b> (how to draw).</p><p>The <b>Lucena position</b>: pawn on the 7th, your king on the queening square, the enemy king cut off, and the enemy rook stops your king from walking out. White to move wins. Step through the method.</p>',
         fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1',
         orientation: 'white',
         marks: ['b8'],
         moves: '1. Rd1+ {Push the king one more file away.} 1... Ke7 2. Rd4 {The bridge: the rook goes to the 4th rank.} 2... Ra1 3. Kc7 Rc1+ 4. Kb6 Rb1+ 5. Kc6 Rc1+ 6. Kb5 Rb1+ 7. Rb4 {The bridge blocks the check. The pawn queens.}',
         callout: { kind: 'rule', text: 'Check the king one more file away, then put your rook on the 4th rank so it can block the checks later.' },
+      },
+      {
+        title: 'Question: the first job',
+        text: '<p>The starting position again. White\'s king wants to step out from b8 so the pawn can queen, but the black king on d7 guards c7 and c8.</p>',
+        fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1',
+        orientation: 'white',
+        choice: {
+          q: 'What is White\'s first job?',
+          options: ['Push the pawn at once', 'Check the black king one more file away with Rd1+', 'Walk the king to a7', 'Trade rooks'],
+          answer: 1,
+          why: ['The pawn cannot move: its own king stands on b8.', '', 'The black rook on a2 controls the whole a-file.', 'Black will never agree to a trade. You need your rook to win.'],
+          explain: 'After Rd1+ the black king has to give up the d-file. Then the white king can step out to c7 without the black king coming back.',
+        },
+      },
+      {
+        title: 'Question: why the 4th rank?',
+        text: '<p>After 1.Rd1+ Ke7 White played 2.Rd4. The white king will now walk out, and the black rook will check it from behind.</p>',
+        fen: '1K6/1P2k3/8/8/3R4/8/r7/8 b - - 0 2',
+        orientation: 'white',
+        marks: ['d4'],
+        choice: {
+          q: 'What is the rook doing on d4?',
+          options: ['It attacks the black king', 'It gets ready to block the checks on b4, building a bridge for the king', 'It guards the pawn from behind'],
+          answer: 1,
+          why: ['The black king on e7 is not attacked by it.', '', 'The pawn on b7 is not on the d-file. The rook has a different job.'],
+          explain: 'When the checks come, the white king walks down to b5 or c5 and the rook steps across to b4 or c4. No more checks, and the pawn queens. That is building a bridge.',
+        },
       },
       {
         title: 'Your turn',
@@ -684,11 +746,24 @@ export default [
     steps: [
       {
         title: 'The method',
-        text: '<p>Black\'s king is in front of the pawn and the rook guards the <b>6th rank</b> (Black\'s third rank), so the white king cannot come forward.</p><p>When the pawn steps onto that rank, the white king loses its shelter: <b>rook to the far side, check from behind.</b></p>',
+        text: '<p>The Philidor position is the most important drawing method in rook endgames. If your king gets in front of the pawn, you can hold the draw against rook and pawn with one simple set-up.</p><p>Black\'s king is in front of the pawn and the rook guards the <b>6th rank</b> (Black\'s third rank), so the white king cannot come forward.</p><p>When the pawn steps onto that rank, the white king loses its shelter: <b>rook to the far side, check from behind.</b></p>',
         fen: '4k3/7R/r7/4PK2/8/8/8/8 w - - 0 1',
         orientation: 'white',
         arrows: [['a6', 'g6', 'blue']],
         moves: '1. e6 {Now the pawn no longer gives shelter on the 6th rank.} 1... Ra1 {The rook goes to the far side.} 2. Kf6 {Threatens Rh8 mate.} 2... Rf1+ 3. Ke5 Re1+ 4. Kd6 Rd1+ 5. Ke5 Re1+ {Endless checks: draw.}',
+      },
+      {
+        title: 'Question: the set-up',
+        text: '<p>Black to move. The white king and pawn are coming. Your king is in front of the pawn.</p>',
+        fen: '4k3/7R/8/4PK2/8/8/8/r7 b - - 0 1',
+        orientation: 'black',
+        choice: {
+          q: 'Where does the black rook belong right now?',
+          options: ['On the 6th rank, with ...Ra6', 'On the back rank next to the king', 'Down on the 1st rank, ready to check from behind right now'],
+          answer: 0,
+          why: ['', 'A passive rook on the back rank loses: White brings the king to f6 or e6 and threatens mate.', 'Checks from behind are the plan for later, once the pawn reaches the 6th rank. Right now the white king can walk up the board and use its pawn as shelter.'],
+          explain: 'On the 6th rank the rook keeps the white king out. If White pushes e6, the king loses its shelter and the rook drops back to give checks from behind.',
+        },
       },
       {
         title: 'Your turn',

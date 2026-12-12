@@ -44,6 +44,7 @@ export default function puzzles(app, params, q) {
     <div class="bcol"><div class="player"><span class="turn" id="turn"></span><span id="ptag"></span></div><div id="pboard"></div><div class="player"><span class="small muted" id="meta"></span></div></div>
     <div class="side">
       ${seg('mode', [{ value: 'rated', label: 'Puzzles', icon: 'puzzles' }, { value: 'rush', label: 'Puzzle Rush', icon: 'timer' }, { value: 'review', label: 'Review', icon: 'retry' }], mode, 'wide')}
+      <div class="row nw" style="gap:6px;overflow-x:auto"><span class="xs muted">Drills</span><a class="chip" href="#/drills/streak">${icon('flame', 'sm')}Streak</a><a class="chip" href="#/drills/blindfold">${icon('eye', 'sm')}Blindfold</a><a class="chip" href="#/drills/calculation">${icon('target', 'sm')}Calculation</a><a class="chip" href="#/drills">More</a></div>
       <div class="card panel-fill" id="panel"></div>
     </div></div>`);
   const board = createBoard($('#pboard', app), { onMove });

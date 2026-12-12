@@ -2,7 +2,7 @@
 import { $, $$, esc, html, toast, CLS, badge, icon, tcIcon, tip, empty, scrollInto, fmtDate, plural } from '../ui.js';
 import { createBoard, arrow, uciToSan, pvToSan, sanLine } from '../lib/board.js';
 import { winPct, fmtScore } from '../lib/engine.js';
-import { describeMove, describeBody, opponentThreat, TAGS } from '../lib/explain.js';
+import { describeMove, describeBody, opponentThreat, TAGS, NAME } from '../lib/explain.js';
 import { play } from '../lib/sound.js';
 import { markSeen } from '../lib/autoreview.js';
 import { makeNode, playFrom, analyseNode, replySan, lineHtml, findNode, label as vLabel } from '../lib/vtree.js';
@@ -10,11 +10,19 @@ import { findGame } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
 import { username } from '../lib/profile.js';
 import { lessonsFor } from '../lib/lessons.js';
-import { parseGame, runAnalysis, saveSummary, accuracy, gameRating, evalPosition, winFor, opp, BAD } from '../lib/analysis.js';
+import { parseGame, runAnalysis, saveSummary, accuracy, gameRating, evalPosition, winFor, opp, BAD, clockStats, annotatedPgn } from '../lib/analysis.js';
+import { checkBadges } from '../lib/badges.js';
+import './review.css';
 
 const verdictText = c => ({ brilliant: 'is brilliant', great: 'is a great move', best: 'is the best move', excellent: 'is an excellent move', good: 'is a good move', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a missed chance', blunder: 'is a blunder' }[c] || '');
 const fmtClock = s => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : s.toFixed(1));
 const fmtTc = tc => { const [a, b] = (tc || '').split('+'); if (!a) return ''; if (a.includes('/')) return 'Daily'; const m = +a / 60; return `${m >= 1 ? m + ' min' : a + ' sec'}${+b ? ' + ' + b : ''}`; };
+const copyIc = '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch {} t.remove(); }
+  toast(msg);
+}
 const REASONS = ['Missed their threat', 'Missed my tactic', 'No plan', 'Time trouble', 'Opening gap', 'Endgame technique', 'Rushed or tilted'];
 
 export default function gamePage(app, [id]) {
@@ -61,6 +69,8 @@ export default function gamePage(app, [id]) {
           <div class="player" id="pbot"></div>
           <div class="ctrls"><button class="btn" data-nav="first" title="Start">${icon('first')}</button><button class="btn" data-nav="prev" title="Previous (left arrow)">${icon('chevLeft')}</button><button class="btn" data-nav="next" title="Next (right arrow)">${icon('chevRight')}</button><button class="btn" data-nav="last" title="End">${icon('last')}</button><button class="btn" id="flip" title="Flip board (f)">${icon('flip')}</button><button class="btn" id="showbest" title="Show the best next move (b)">${icon('bulb')}</button><button class="btn" id="threat" title="Show the threat: what the other side wants to do next (t)">${icon('target')}</button><a class="btn" id="playout" title="Play this position out against Stockfish">${icon('play')}</a></div>
           <svg class="graph" id="graph" viewBox="0 0 1000 100" preserveAspectRatio="none"></svg>
+          <div id="clockbox"></div>
+          <div class="rv-tools"><button class="btn sm" id="gtm" disabled title="Play the game again as yourself and guess each move">${icon('puzzles', 'sm')}Guess the move</button><span class="grow"></span><button class="btn sm ghost" id="cpgn" title="Copy the game as PGN, with Matex verdicts as comments">${copyIc}PGN</button><button class="btn sm ghost" id="cfen" title="Copy the FEN of the position on the board">${copyIc}FEN</button><a class="btn sm ghost" id="lich" target="_blank" rel="noopener" title="Open this position in the lichess analysis board">${icon('ext', 'sm')}Lichess</a></div>
         </div>
         <div class="side">
           <div class="card" id="acc"></div>
@@ -71,6 +81,8 @@ export default function gamePage(app, [id]) {
       <div id="after"></div>`);
 
     let cur = 0, showBest = false, showThreat = false, mode = 'review', done = false;
+    const locked = () => mode === 'retry' || mode === 'gtm';
+    let gs = null; // Guess the move: { q, k, score, max, log, answered, busy }
     const seenMoments = new Set();
     let retryQ = [], retryI = 0, rs = null;
     const vroots = {}; let vn = null; // explored variations: vroots[k] holds alternatives to the move played from position k
@@ -86,7 +98,7 @@ export default function gamePage(app, [id]) {
       $('#ptop', root).innerHTML = P(top); $('#pbot', root).innerHTML = P(opp(top));
     }
     function evalBar() {
-      const e = mode === 'guess' ? null : vn ? vn.ev?.lines?.[0] : evals[cur]?.lines?.[0];
+      const e = mode === 'guess' || mode === 'gtm' ? null : vn ? vn.ev?.lines?.[0] : evals[cur]?.lines?.[0];
       const bar = $('#ebar', root); const wp = e ? winPct(e) : 50;
       bar.classList.toggle('flip', flipped());
       bar.querySelector('.w').style.height = wp + '%';
@@ -104,7 +116,7 @@ export default function gamePage(app, [id]) {
       if (showThreat && mode !== 'guess') { const th = opponentThreat(fens[cur], fens[cur].split(' ')[1]); if (th) shapes.push(arrow(th.uci, 'red')); }
       board.set({ fen: fens[cur], lastMove: p ? [p.from, p.to] : undefined, shapes, interactive: mode === 'review' });
       $('#playout', root).href = `#/board?fen=${encodeURIComponent(fens[cur])}&play=${fens[cur].split(' ')[1]}&title=${encodeURIComponent('From your game, move ' + Math.max(1, Math.ceil(cur / 2)))}`;
-      players(); evalBar(); graph();
+      players(); evalBar(); graph(); clockChart(); lichessLink();
       $$('.mv', root).forEach(el => el.classList.toggle('cur', +el.dataset.i === cur - 1)); $$('.vm', root).forEach(el => el.classList.remove('cur'));
       scrollInto($('#moves', root), $(`.mv[data-i="${cur - 1}"]`, root));
       coach();
@@ -113,6 +125,7 @@ export default function gamePage(app, [id]) {
       let s = '';
       for (let i = 0; i < plies.length; i++) {
         const p = plies[i];
+        if (mode === 'gtm' && i >= cur) break;
         if (p.color === 'w' || i === 0) s += `<span class="num">${Math.floor(i / 2) + 1}.</span>${p.color === 'b' ? '<span></span>' : ''}`;
         const show = mode === 'review' && p.cls && !['excellent', 'good'].includes(p.cls) && (p.color === userColor || ['blunder', 'mistake', 'brilliant', 'great', 'miss'].includes(p.cls));
         s += `<span class="mv" data-i="${i}"><span>${esc(p.san)}</span>${show ? badge(p.cls) : ''}</span>`;
@@ -122,12 +135,12 @@ export default function gamePage(app, [id]) {
         }
       }
       $('#moves', root).innerHTML = s;
-      $$('.mv[data-i]', root).forEach(el => el.addEventListener('click', () => { if (mode === 'retry') return; vn = null; cur = +el.dataset.i + 1; render(); }));
+      $$('.mv[data-i]', root).forEach(el => el.addEventListener('click', () => { if (locked()) return; vn = null; cur = +el.dataset.i + 1; render(); }));
       $$('.vm[data-n]', root).forEach(el => el.addEventListener('click', () => { for (const r of Object.values(vroots)) { const n = findNode(r, el.dataset.n); if (n) { vn = n; render(); return; } } }));
     }
     function graph() {
       const g = $('#graph', root); const n = fens.length;
-      if (mode === 'guess') { g.innerHTML = ''; return; }
+      if (mode === 'guess' || mode === 'gtm') { g.innerHTML = ''; return; }
       const x = i => (i / Math.max(1, n - 1)) * 1000;
       const pts = []; for (let i = 0; i < n && evals[i]; i++) pts.push(`${x(i)},${100 - winPct(evals[i].lines?.[0])}`);
       if (pts.length < 2) { g.innerHTML = `<line x1="0" y1="50" x2="1000" y2="50" stroke="#5f6772" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="4"/>`; return; }
@@ -137,13 +150,13 @@ export default function gamePage(app, [id]) {
         <line x1="0" y1="50" x2="1000" y2="50" stroke="#5f6772" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="4"/>${marks}
         <line x1="${x(cur)}" y1="0" x2="${x(cur)}" y2="100" stroke="#a5b4c8" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
     }
-    $('#graph', root).addEventListener('click', e => { if (mode === 'retry') return; const r = e.currentTarget.getBoundingClientRect(); vn = null; cur = Math.round(((e.clientX - r.left) / r.width) * (fens.length - 1)); render(); });
+    $('#graph', root).addEventListener('click', e => { if (locked()) return; const r = e.currentTarget.getBoundingClientRect(); vn = null; cur = Math.round(((e.clientX - r.left) / r.width) * (fens.length - 1)); render(); });
     $$('[data-nav]', root).forEach(b => b.addEventListener('click', () => nav(b.dataset.nav)));
-    $('#flip', root).addEventListener('click', () => { board.flip(); render(); });
-    $('#showbest', root).addEventListener('click', e => { showBest = !showBest; e.currentTarget.classList.toggle('on', showBest); render(); });
-    $('#threat', root).addEventListener('click', e => { showThreat = !showThreat; e.currentTarget.classList.toggle('on', showThreat); render(); });
+    $('#flip', root).addEventListener('click', () => { board.flip(); if (locked()) { players(); evalBar(); } else render(); });
+    $('#showbest', root).addEventListener('click', e => { if (locked()) return; showBest = !showBest; e.currentTarget.classList.toggle('on', showBest); render(); });
+    $('#threat', root).addEventListener('click', e => { if (locked()) return; showThreat = !showThreat; e.currentTarget.classList.toggle('on', showThreat); render(); });
     function nav(d) {
-      if (mode === 'retry') return;
+      if (locked()) return;
       if (vn) {
         if (d === 'prev') vn = vn.parent.parent ? vn.parent : null;
         else if (d === 'next') vn = vn.children[0] || vn;
@@ -162,6 +175,35 @@ export default function gamePage(app, [id]) {
       else if (e.key === 'b') $('#showbest', root).click();
     };
     document.addEventListener('keydown', onKey); offs.push(() => document.removeEventListener('keydown', onKey));
+
+    // ── Clock: time per move for both sides, yours highlighted
+    const CS = clockStats(G);
+    function clockChart() {
+      const box = $('#clockbox', root); if (!box) return;
+      if (!CS || /\//.test(H.TimeControl || '')) { box.innerHTML = ''; return; }
+      const n = plies.length, w = 1000 / Math.max(1, n), mx = CS.maxSpent;
+      const bars = plies.map(p => {
+        if (p.spent == null) return '';
+        const h = Math.max(1.5, (p.spent / mx) * 27), m = p.color === userColor, low = p.clock != null && p.clock < CS.low;
+        const y = m ? 30 - h : 30;
+        return `<rect data-i="${p.i}" x="${p.i * w + w * 0.12}" y="${y}" width="${Math.max(1, w * 0.76)}" height="${h}" class="${m ? 'me' : 'op'}${low ? ' low' : ''}${p.i === cur - 1 ? ' on' : ''}"/>`;
+      }).join('');
+      const cx = mode === 'gtm' ? -10 : (cur - 0.5) * w;
+      const trouble = CS.trouble.firstMe ? `<span class="tag bad">${icon('timer', 'sm')}Time trouble from move ${CS.trouble.firstMe}</span>` : '';
+      const thinks = CS.longest.map(p => `<button class="chip" data-ci="${p.i}">${Math.round(p.spent)}s on ${Math.ceil((p.i + 1) / 2)}. ${esc(p.san)}</button>`).join('');
+      box.innerHTML = `<div class="rv-clock"><div class="row between xs muted"><span class="row nw" style="gap:6px"><i class="k me"></i>You<i class="k op"></i>Opponent<i class="k low"></i>Under 10% of the clock</span><span>Time per move</span></div>
+        <svg viewBox="0 0 1000 60" preserveAspectRatio="none" class="rv-bars"><line x1="0" x2="1000" y1="30" y2="30" class="mid"/>${bars}${cx > 0 ? `<line x1="${cx}" x2="${cx}" y1="0" y2="60" class="curl"/>` : ''}</svg>
+        ${thinks || trouble ? `<div class="row rv-thinks"><span class="xs muted">Longest thinks</span>${thinks}${trouble}</div>` : ''}</div>`;
+      $$('rect[data-i], [data-ci]', box).forEach(el => el.addEventListener('click', () => { if (locked()) return; vn = null; cur = +(el.dataset.i ?? el.dataset.ci) + 1; render(); }));
+    }
+
+    // ── Export
+    const curFen = () => (vn ? vn.fen : mode === 'gtm' && gs ? gs.q[gs.k].fenBefore : fens[cur]);
+    function lichessLink() { const a = $('#lich', root); if (a) a.href = `https://lichess.org/analysis/${curFen().replace(/ /g, '_')}`; }
+    $('#cpgn', root).addEventListener('click', () => copyText(annotatedPgn(G), done ? 'PGN copied, with Matex verdicts as comments.' : 'PGN copied. Verdicts are added once the analysis is done.'));
+    $('#cfen', root).addEventListener('click', () => copyText(curFen(), 'FEN copied.'));
+    $('#lich', root).addEventListener('click', () => lichessLink());
+    $('#gtm', root).addEventListener('click', () => { if (mode === 'gtm') stopGtm(); else startGtm(); });
     moveList(); render();
 
     // ── Accuracy card
@@ -184,7 +226,7 @@ export default function gamePage(app, [id]) {
     // ── Coach card
     function coach() {
       const el = $('#coach', root);
-      if (mode === 'retry') return;
+      if (locked()) return;
       if (mode === 'guess') {
         el.style.setProperty('--c', 'var(--acc)');
         el.innerHTML = `<div class="head">${icon('target')}<h3>Find the turning point</h3></div>
@@ -218,7 +260,9 @@ export default function gamePage(app, [id]) {
         if (links.length) s += `<div class="row" style="margin-top:var(--s3)">${links.map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.label)}</a>`).join('')}</div>`;
       } else if (p.book) s += `<p class="small">A known opening move${p.opening ? `: ${esc(p.opening)}` : ''}.</p>`;
       else if (['best', 'excellent', 'good', 'great', 'brilliant'].includes(p.cls)) {
-        s += `<p class="small">${p.cls === 'brilliant' ? 'A strong sacrifice, and the only good move.' : p.cls === 'great' ? 'The only good move here. Well found.' : p.cls === 'best' ? '' : 'A good move, but not the best one.'} ${p.cls === 'best' ? '' : `${esc(p.san)}: ${esc(safeBody(p.fenBefore, p.uci).toLowerCase())}`}</p>${bestBox(p)}`;
+        if (p.cls === 'brilliant' || p.cls === 'great') s += starBox(p);
+        else s += `<p class="small">${p.cls === 'best' ? '' : 'A good move, but not the best one.'} ${p.cls === 'best' ? '' : `${esc(p.san)}: ${esc(safeBody(p.fenBefore, p.uci).toLowerCase())}`}</p>`;
+        s += bestBox(p);
       } else if (p.cls && !mineMove) {
         s += `<p class="small">Your opponent's move.</p>${bestBox(p)}`;
         const nb = evals[cur]?.lines?.[0];
@@ -240,6 +284,21 @@ export default function gamePage(app, [id]) {
       const line = sanLine(p.fenBefore, pvToSan(p.fenBefore, b.pv, 6));
       return `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">${found ? 'Best move, and it was played' : 'Best move'}</div><b>${esc(san)}</b> <span class="small">${esc(why)}</span>${cmp || lost ? `<div class="small" style="margin-top:4px">${esc(cmp)}${esc(lost)}</div>` : ''}<div class="xs muted mono" style="margin-top:4px">Line: ${esc(line)}</div></div></div>`;
     }
+    // Brilliant and great moves: what made them special.
+    function starBox(p) {
+      const who = p.color === userColor ? 'You' : 'Your opponent';
+      let t = '';
+      if (p.cls === 'brilliant' && p.sac) {
+        const pc = NAME[p.sac.piece];
+        t = `${who} ${p.sac.moved ? `put the ${pc} on ${p.sac.sq} where it can be taken` : `left the ${pc} on ${p.sac.sq} hanging`}, giving up about ${p.sac.net} points of material. The engine says it works: taking it does not help.`;
+      } else if (p.cls === 'brilliant') t = 'A strong sacrifice, and the engine agrees.';
+      if (p.only) {
+        const n2 = uciToSan(p.fenBefore, p.only.uci);
+        t += `${t ? ' ' : ''}${p.cls === 'great' ? 'The only good move here.' : 'It was also the only good move.'} The next best, ${n2}, gives away ${p.only.drop}% winning chance.`;
+      }
+      const body = safeBody(p.fenBefore, p.uci);
+      return `<div class="rv-star" style="--c:${CLS[p.cls].color}"><p class="small"><b>${p.cls === 'brilliant' ? 'Brilliant move' : 'Great move'}.</b> ${esc(t)}</p>${body ? `<p class="xs muted" style="margin-top:4px">${esc(p.san)}: ${esc(body.toLowerCase())}</p>` : ''}</div>`;
+    }
     const mistakeCount = t => mine().filter(q => q.explanation?.tags?.includes(t)).length;
     const safeBody = (f, u) => { try { return describeBody(f, u); } catch { return ''; } };
     const safeDescribe = (f, u) => { try { return describeMove(f, u); } catch { return ''; } };
@@ -259,7 +318,9 @@ export default function gamePage(app, [id]) {
     });
     if (!alive) return;
     done = true; moveList(); accCard();
+    $('#gtm', root).disabled = false;
     const sum = saveSummary(G, { id: game.id, url: game.url, timeClass: game.tc, endTime: game.end });
+    checkBadges();
     takeaways(sum);
     const firstBig = mine().find(p => BAD.includes(p.cls));
     if (store.get('guessFirst', false)) startGuess(); else render();
@@ -285,12 +346,13 @@ export default function gamePage(app, [id]) {
             ${firstBig ? `<p class="small">Your first real mistake was <b>move ${Math.ceil((firstBig.i + 1) / 2)}, ${esc(firstBig.san)}</b>. ${esc(firstBig.explanation?.headline || '')}</p><p class="small muted">Fix the first mistake, not the last one: the last one is often just a result of it.</p><div class="row" style="margin-top:auto"><button class="btn sm" data-jump="${firstBig.i + 1}">Show this move</button></div>` : `<p class="small">No mistakes or blunders in this game. Well played.</p>`}</div>
           <div class="card stack"><div class="card-h" style="margin:0"><h3>Accuracy by phase</h3></div>${meter('Opening', ph.opening)}${meter('Middlegame', ph.middlegame)}${meter('Endgame', ph.endgame)}</div>
           <div class="card stack"><div class="card-h" style="margin:0"><h3>Your clock</h3></div>
+            ${CS?.line ? `<p class="small">${esc(CS.line)}</p>` : ''}
             ${avg != null ? `<div class="kv"><span>Average per move</span><b class="mono">${avg.toFixed(1)}s</b></div><div class="kv"><span>Longest think</span><b class="mono">${longest ? `${longest.spent.toFixed(0)}s on ${Math.ceil((longest.i + 1) / 2)}. ${esc(longest.san)}` : '-'}</b></div><div class="kv"><span>Moves with under 10% time</span><b class="mono">${sum.lowTime}</b></div><div class="kv"><span>Mistakes played fast</span><b class="mono">${fastErr} of ${errs.length}</b></div>` : '<p class="small muted">No clock data in this game.</p>'}</div>
         </div>
         ${top.length ? `<div class="card" style="margin-top:var(--s3)"><div class="card-h"><h3>What cost you the most</h3><span class="xs muted">From the explanations above</span></div>
           <div class="stack">${top.map(([t]) => `<div class="row nw between" style="align-items:flex-start;gap:var(--s4);padding:var(--s2) 0;border-top:1px solid var(--line)"><div class="grow"><div class="row nw"><span class="tag warn">${esc(TAGS[t]?.label || t)}</span><span class="xs muted">${plural(m.filter(p => p.explanation?.tags.includes(t)).length, 'move')}</span></div><p class="small" style="margin-top:6px">${esc(TAGS[t]?.tip || '')}</p></div><div class="row nw">${lessonsFor([t]).map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.short || l.label)}</a>`).join('')}</div></div>`).join('')}</div></div>` : ''}
         `);
-      $$('[data-jump]', root).forEach(a => a.addEventListener('click', () => { cur = +a.dataset.jump; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+      $$('[data-jump]', root).forEach(a => a.addEventListener('click', () => { if (locked()) return; cur = +a.dataset.jump; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
       drawLearn();
     }
 
@@ -316,10 +378,13 @@ export default function gamePage(app, [id]) {
       ];
       const n = steps.filter(([k]) => L[k]).length;
       el.innerHTML = `<div class="card-h" style="margin:0 0 var(--s3)"><h3>Learn from this game</h3><span class="tag ${n === 4 ? 'good' : ''}">${n === 4 ? icon('check', 'sm') + 'Done' : `${n} of 4`}</span></div>
-        <ol class="lsteps">${steps.map(([k, t, d, act], i) => `<li class="${L[k] ? 'ok' : ''}"><span class="dot">${L[k] ? icon('check', 'sm') : i + 1}</span><div class="grow"><b>${t}</b><p class="small muted">${d}</p>${act ? `<div class="row" style="margin-top:var(--s2)">${act}</div>` : ''}</div></li>`).join('')}</ol>`;
+        <ol class="lsteps">${steps.map(([k, t, d, act], i) => `<li class="${L[k] ? 'ok' : ''}"><span class="dot">${L[k] ? icon('check', 'sm') : i + 1}</span><div class="grow"><b>${t}</b><p class="small muted">${d}</p>${act ? `<div class="row" style="margin-top:var(--s2)">${act}</div>` : ''}</div></li>`).join('')}</ol>
+        <div class="rv-gtm-cta"><div class="grow"><b>Extra: Guess the move</b><p class="small muted">Play this game again as yourself. At each of your moves, find a move before you see what the engine and you played. ${gtmBest() ? `Your best score here: ${gtmBest()}.` : 'Best move 3 points, a good move 2, your game move 1.'}</p></div><button class="btn sm pri" data-l="gtm">${icon('puzzles', 'sm')}Start</button></div>`;
+      $('[data-l="gtm"]', el)?.addEventListener('click', () => { startGtm(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $('[data-l="guess"]', el)?.addEventListener('click', () => { startGuess(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $('[data-l="retry"]', el)?.addEventListener('click', () => { startRetry(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $$('[data-k]', el).forEach(b => b.addEventListener('click', () => {
+        if (locked()) return;
         const k = +b.dataset.k; seenMoments.add(k - 1); vn = null; cur = k; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
         if (km.every(p => seenMoments.has(p.i))) learnDone('moments'); else drawLearn();
       }));
@@ -331,7 +396,7 @@ export default function gamePage(app, [id]) {
     }
 
     // ── Guess mode
-    function startGuess() { mode = 'guess'; cur = 0; moveList(); render(); }
+    function startGuess() { if (mode === 'gtm') stopGtm(); if (mode === 'retry') return; mode = 'guess'; cur = 0; moveList(); render(); }
     function revealGuess(i) {
       mode = 'review'; moveList(); if (i !== null) learnDone('spot');
       const fb = mine().find(p => BAD.includes(p.cls));
@@ -340,8 +405,91 @@ export default function gamePage(app, [id]) {
       cur = fb ? fb.i + 1 : 0; render();
     }
 
+    // ── Guess the move: replay the game as yourself, score each guess against the engine and your game move
+    function gtmBest() { const r = store.get('analysed', {})[game.id]?.gtm; return r ? `${r.score} of ${r.max} points` : ''; }
+    function startGtm() {
+      if (!done || locked()) return;
+      const q = mine().filter(p => !p.book && evals[p.i]?.lines?.[0]?.pv?.[0]);
+      if (!q.length) return toast('No moves to guess in this game.');
+      vn = null; mode = 'gtm'; gs = { q, k: 0, score: 0, max: 0, log: [] };
+      const b = $('#gtm', root); b.classList.add('on'); b.innerHTML = `${icon('x', 'sm')}Stop guessing`;
+      showGtm();
+    }
+    function stopGtm() {
+      mode = 'review'; const b = $('#gtm', root); b.classList.remove('on'); b.innerHTML = `${icon('puzzles', 'sm')}Guess the move`;
+      if (gs) cur = gs.q[Math.min(gs.k, gs.q.length - 1)].i; moveList(); render();
+    }
+    function showGtm() {
+      const p = gs.q[gs.k]; cur = p.i; gs.answered = false; gs.busy = false;
+      board.set({ fen: p.fenBefore, lastMove: cur ? [plies[cur - 1].from, plies[cur - 1].to] : undefined, interactive: p.color === 'w' ? 'white' : 'black' });
+      moveList(); players(); evalBar(); graph(); clockChart(); lichessLink();
+      scrollInto($('#moves', root), $(`.mv[data-i="${cur - 1}"]`, root));
+      const prev = plies[cur - 1];
+      const el = $('#coach', root); el.style.setProperty('--c', 'var(--acc)');
+      el.innerHTML = `<div class="head">${icon('puzzles')}<h3>Guess the move</h3><span class="ev">${gs.k + 1} of ${gs.q.length}</span></div>
+        <p class="small">Move ${Math.ceil((p.i + 1) / 2)}, you are ${p.color === 'w' ? 'White' : 'Black'}.${prev ? ` Your opponent just played <b>${esc(prev.san)}</b>.` : ''} What would you play? Make your move on the board.</p>
+        <div class="rv-score"><span>Score</span><b>${gs.score}</b><span class="muted">of ${gs.max}</span></div>
+        <div id="gfb"></div>
+        <div class="row" style="margin-top:var(--s3)"><button class="btn ghost sm" id="gskip">Show the answer</button><span class="grow"></span><button class="btn ghost sm" id="gstop">Stop</button></div>`;
+      $('#gskip', el).onclick = () => { if (!gs.answered && !gs.busy) gtmReveal(null, null, 0); };
+      $('#gstop', el).onclick = stopGtm;
+    }
+    async function gtmGuess(mv, fenAfter) {
+      if (gs.answered || gs.busy) return;
+      const p = gs.q[gs.k], me = p.color, e = evals[p.i], best = e.lines[0], top = winFor(best, me);
+      const uci = mv.from + mv.to + (mv.promotion || '');
+      board.set({ fen: fenAfter, lastMove: [mv.from, mv.to] });
+      let loss;
+      const ln = e.lines.find(l => l.pv?.[0] === uci);
+      if (ln) loss = Math.max(0, top - winFor(ln, me));
+      else if (uci === p.uci && p.loss != null) loss = p.loss;
+      else {
+        gs.busy = true; $('#gfb', root).innerHTML = `<div class="fb"><div class="spinner"></div><span>Checking your move</span></div>`;
+        const r = await evalPosition(fenAfter, { depth: 12, multipv: 1, movetime: 1000 });
+        if (mode !== 'gtm' || gs.q[gs.k] !== p) return;
+        gs.busy = false;
+        loss = Math.max(0, top - (r.terminal === 'mate' ? 100 : winFor(r.lines[0], me)));
+      }
+      const pts = uci === best.pv[0] ? 3 : loss <= 5 ? 2 : uci === p.uci ? 1 : 0;
+      gtmReveal(uci, loss, pts);
+    }
+    function gtmReveal(uci, loss, pts) {
+      const p = gs.q[gs.k], best = evals[p.i].lines[0].pv[0];
+      gs.answered = true; gs.score += pts; gs.max += 3; gs.log.push({ i: p.i, uci, pts });
+      play(pts >= 2 ? 'correct' : 'error');
+      const shapes = [arrow(best, 'green')];
+      if (p.uci !== best) shapes.push(arrow(p.uci, 'yellow'));
+      if (uci && uci !== best && uci !== p.uci) shapes.push(arrow(uci, 'blue'));
+      board.set({ fen: p.fenBefore, lastMove: p.i ? [plies[p.i - 1].from, plies[p.i - 1].to] : undefined, shapes, sound: false });
+      const msg = uci == null ? 'Skipped.' : pts === 3 ? 'The engine\'s best move. 3 points.' : pts === 2 ? 'A good move, close to the best. 2 points.' : pts === 1 ? 'Same as in your game. 1 point.' : 'Not a good move here. 0 points.';
+      const row = (k, cls, san, extra) => `<div class="rv-cmp"><i style="background:${cls}"></i><span class="k">${k}</span><b>${esc(san)}</b><span class="xs muted grow">${extra}</span></div>`;
+      $('#gfb', root).innerHTML = `<div class="fb ${pts >= 2 ? 'ok' : uci == null ? '' : 'bad'}">${icon(pts >= 2 ? 'check' : 'info', 'sm')}<span>${msg}</span></div>
+        <div class="stack sm" style="margin-top:var(--s2)">
+          ${uci ? row('You', '#5b8fd6', uciToSan(p.fenBefore, uci), uci === best ? 'best move' : `-${Math.round(loss)}% winning chance`) : ''}
+          ${row('Your game', '#e3a33b', p.san, `${p.cls ? CLS[p.cls].label.toLowerCase() : ''}${p.uci !== best && p.loss != null ? `, -${Math.round(p.loss)}%` : ''}`)}
+          ${row('Engine', '#5fb36b', uciToSan(p.fenBefore, best), esc(safeBody(p.fenBefore, best)))}
+        </div>`;
+      const last = gs.k >= gs.q.length - 1;
+      const skip = $('#gskip', root); skip.className = 'btn pri sm'; skip.innerHTML = `${last ? 'See your score' : 'Next move'}${icon('chevRight', 'sm')}`;
+      skip.onclick = () => { if (last) finishGtm(); else { gs.k++; showGtm(); } };
+      $('.rv-score b', root).textContent = gs.score; $('.rv-score .muted', root).textContent = `of ${gs.max}`;
+    }
+    function finishGtm() {
+      const { score, max } = gs; const pct = max ? Math.round((score / max) * 100) : 0;
+      store.update('analysed', {}, all => { const g = all[game.id] || {}; const old = g.gtm; if (!old || score / max >= old.score / old.max) g.gtm = { score, max, at: Date.now() }; all[game.id] = g; return all; });
+      const best3 = gs.log.filter(x => x.pts === 3).length;
+      gs.k = gs.q.length - 1; stopGtm(); checkBadges(); drawLearn();
+      const el = $('#coach', root); el.style.setProperty('--c', pct >= 70 ? 'var(--good)' : 'var(--acc)');
+      el.innerHTML = `<div class="head">${icon('puzzles')}<h3>Guess the move: ${score} of ${max}</h3><span class="ev">${pct}%</span></div>
+        <p class="small">${pct >= 80 ? 'Excellent. You think like the engine here.' : pct >= 60 ? 'Good. Most of your moves were sound.' : pct >= 40 ? 'Fair. Look at the moves where you scored 0 or 1: those are the positions to understand.' : 'Hard game. Step through the moves with the arrows and read why the green arrow was better.'}</p>
+        <div class="kv"><span>Best move found</span><b>${best3} of ${gs.q.length}</b></div><div class="kv"><span>Points</span><b>${score} of ${max}</b></div>
+        <div class="row" style="margin-top:var(--s3)"><button class="btn sm pri" id="gagain">${icon('retry', 'sm')}Try again</button></div>`;
+      $('#gagain', el).onclick = startGtm;
+    }
+
     // ── Learn from your mistakes
     function startRetry() {
+      if (mode === 'gtm') stopGtm();
       retryQ = mine().filter(p => BAD.includes(p.cls) && G.deep[p.i]);
       if (!retryQ.length) return toast('No mistakes to practise in this game.');
       mode = 'retry'; retryI = 0; moveList(); showRetry();
@@ -404,6 +552,7 @@ export default function gamePage(app, [id]) {
 
     async function onUserMove(mv, fenAfter) {
       if (mode === 'review') return explore(mv, fenAfter);
+      if (mode === 'gtm') return gtmGuess(mv, fenAfter);
       if (mode !== 'retry' || rs.solved) return;
       const p = rs.p; const d = G.deep[p.i].d; const me = p.color;
       const top = winFor(d[0], me);

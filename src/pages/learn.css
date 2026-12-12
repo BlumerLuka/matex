@@ -1,0 +1,24 @@
+/* Lesson page extras: multiple-choice questions, exercise dots, score card. */
+.lq-q { margin: 0 0 var(--s2); font-weight: 600; }
+.lq-opts { display: flex; flex-direction: column; gap: 6px; }
+.lq-opt { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; font: 500 14px/1.4 var(--font); padding: 9px 12px; border-radius: var(--r); border: 2px solid var(--line2); background: transparent; color: var(--text); cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.lq-opt:hover:not(:disabled) { border-color: var(--faint); background: var(--surf2); }
+.lq-opt:disabled { cursor: default; }
+.lq-opt.ok { border-color: var(--good); background: var(--good-soft); }
+.lq-opt.bad { border-color: color-mix(in srgb, var(--bad) 60%, transparent); background: var(--bad-soft); opacity: .75; }
+.lq-letter { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 11px var(--font); background: var(--surf3); color: var(--muted); margin-top: 1px; }
+.lq-opt.ok .lq-letter { background: var(--good); color: #0f1a12; }
+
+/* step dots: exercises get a small marker, results colour them */
+.steps button.lq-ex { height: 8px; margin-top: -1px; }
+.steps button.lq-ok { background: var(--good); }
+.steps button.lq-meh { background: var(--warn); }
+.steps button.on.lq-ok, .steps button.on.lq-meh { box-shadow: 0 0 0 2px var(--acc); }
+
+/* the Next button after an exercise is solved */
+.btn.lq-go { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
+
+.lq-score { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3); border-radius: var(--r); background: var(--surf2); }
+.lq-score b { display: block; }
+.lq-big { font: 700 34px/1 var(--font); color: var(--good); flex-shrink: 0; }
+.lq-big span { font-size: 18px; color: var(--muted); }

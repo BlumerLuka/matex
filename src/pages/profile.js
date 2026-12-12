@@ -5,11 +5,16 @@ import { lookPicker, PIECE_CREDITS } from '../lib/lookpicker.js';
 import { SOUND_SETS, play } from '../lib/sound.js';
 import { player, playerStats } from '../lib/chesscom.js';
 import { store } from '../lib/store.js';
+import { badgeGrid, checkBadges } from '../lib/badges.js';
+import './insights.css';
 import { syncEnabled, currentUser, onAuth, signIn, signUp, signOut, resetPassword, inRecovery, updatePassword } from '../lib/sync.js';
 
 export default function profilePage(app) {
   let p = profile();
   html(app, `<div class="ph"><div><h1>Profile</h1><p class="sub">Your chess.com account, your goal and how Matex looks. Everything here is used across the whole site.</p></div></div>
+    <div class="card pf-better"><div class="grow"><h3>How to get better</h3><p class="small muted">Your rating goes up when you train the right things in the right order. Start here.</p></div>
+      <div class="pf-links"><a class="pf-link" href="#/improve"><span class="ic">${icon('target')}</span><span class="grow"><b>Road to 2000: the step by step plan</b><span class="xs muted">What to train for tactics, openings, middlegame, endgame and the clock</span></span>${icon('chevRight', 'sm')}</a>
+      <a class="pf-link" href="#/plan"><span class="ic">${icon('lessons')}</span><span class="grow"><b>Your training plan</b><span class="xs muted">What to do after each game, every day and every month</span></span>${icon('chevRight', 'sm')}</a></div></div>
     <div class="grid g2" style="align-items:start">
       <div class="stack lg">
         <div class="card pad-lg stack lg">
@@ -55,7 +60,8 @@ export default function profilePage(app) {
           <div class="row"><button class="btn sm" id="exp">${icon('arrowDown', 'sm')}Download backup</button><label class="btn sm">${icon('upload', 'sm')}Restore backup<input type="file" accept="application/json" id="imp" hidden/></label></div>
         </div>
       </div>
-    </div>`);
+    </div>
+    <div class="card pad-lg" id="badges" style="margin-top:var(--s3)"></div>`);
 
   // header
   function head() {
@@ -66,7 +72,12 @@ export default function profilePage(app) {
     $('#psub', app).innerHTML = p.username ? `chess.com/${esc(p.username)}` : 'Connect your chess.com account below';
     $('#rmpic', app).classList.toggle('hidden', !p.avatar);
   }
-  head(); goalNow(); lookPicker($('#look', app)); account();
+  head(); goalNow(); lookPicker($('#look', app)); account(); badges();
+  function badges() {
+    checkBadges();
+    const b = badgeGrid();
+    $('#badges', app).innerHTML = `<div class="card-h"><h3>Badges</h3><span class="tag ${b.n ? 'acc' : ''}">${b.n} of ${b.total}</span></div><p class="small muted" style="margin-bottom:var(--s3)">Earned by training on Matex and playing on chess.com. Locked ones show how to get them.</p>${b.html}`;
+  }
 
   $('#uform', app).onsubmit = async e => {
     e.preventDefault();
@@ -95,7 +106,11 @@ export default function profilePage(app) {
   $('#gdate', app).onchange = e => saveProfile({ goalDate: e.target.value });
   async function goalNow() {
     p = profile(); if (!p.username) return;
-    try { const st = await playerStats(p.username); TCS.forEach(t => { const r = st['chess_' + t]?.last?.rating; const el = $('#now-' + t, app); if (el) el.innerHTML = r ? `Now ${r}` : 'No games yet'; }); } catch {}
+    try {
+      const st = await playerStats(p.username); const seen = {};
+      TCS.forEach(t => { const r = st['chess_' + t]?.last?.rating; if (r) seen[t] = r; const el = $('#now-' + t, app); if (el) el.innerHTML = r ? `Now ${r}` : 'No games yet'; });
+      store.set('ratingsSeen', { ...store.get('ratingsSeen', {}), ...seen }); badges();
+    } catch {}
   }
 
   $('#coords', app).onchange = e => saveProfile({ coords: e.target.checked });

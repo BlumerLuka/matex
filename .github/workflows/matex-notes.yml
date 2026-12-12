@@ -1,0 +1,103 @@
+# Turns notes the owner approved in Matex (#/notes) into code changes, and publishes them.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   SUPABASE_SERVICE_KEY     the service_role key from Supabase (Project Settings > API keys)
+#   CLAUDE_CODE_OAUTH_TOKEN  from running `claude setup-token` (uses your Claude subscription)
+name: Update Matex from notes
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+  id-token: write
+concurrency: { group: matex-notes, cancel-in-progress: false }
+env:
+  SB_URL: https://giqoalpsnvgloitkdyns.supabase.co
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Look for approved notes
+        id: notes
+        env: { SB_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+        run: |
+          if [ -z "$SB_KEY" ]; then echo "No SUPABASE_SERVICE_KEY secret yet"; echo "count=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          curl -sf "$SB_URL/rest/v1/notes?status=eq.approved&select=id,author,body&order=created_at" \
+            -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" > notes.json
+          n=$(jq length notes.json); echo "count=$n" >> "$GITHUB_OUTPUT"
+          [ "$n" -gt 0 ] || exit 0
+          echo "ids=$(jq -r '[.[].id] | join(",")' notes.json)" >> "$GITHUB_OUTPUT"
+          jq -r '.[] | "- From \(.author): \(.body)"' notes.json > /tmp/notes.txt
+          { echo 'text<<EOF_NOTES'; cat /tmp/notes.txt; echo 'EOF_NOTES'; } >> "$GITHUB_OUTPUT"
+          curl -sf -X PATCH "$SB_URL/rest/v1/notes?id=in.($(jq -r '[.[].id] | join(",")' notes.json))" \
+            -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" -H "Content-Type: application/json" \
+            -d '{"status":"working"}'
+
+      - uses: actions/checkout@v4
+        if: steps.notes.outputs.count != '0'
+      - uses: actions/setup-node@v4
+        if: steps.notes.outputs.count != '0'
+        with: { node-version: 22, cache: npm }
+      - if: steps.notes.outputs.count != '0'
+        run: npm ci
+
+      - name: Make the changes
+        if: steps.notes.outputs.count != '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: >-
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run validate),Bash(npm run build),Bash(npx vite build:*),Bash(node:*),Bash(ls:*),Bash(cat:*)"
+          prompt: |
+            You maintain Matex, a free chess trainer web app in this repository (Vite single page app, plain JavaScript,
+            hash routes in src/main.js, pages in src/pages, shared helpers in src/lib and src/ui.js, styles in src/styles.css,
+            lesson content in src/content, see README.md and CONTENT_GUIDE.md).
+
+            The owner approved these notes from users. Make each change in the app:
+            ${{ steps.notes.outputs.text }}
+
+            Rules:
+            - Read the relevant code first and follow its patterns and the dark design system (CSS variables in src/styles.css).
+            - Keep copy plain, short and friendly. No em dashes, no emojis.
+            - Never edit src/config.js, anything in .github/, supabase/, or delete user data or features that are not mentioned.
+            - If a note is unclear, unsafe, or asks for something outside this app, skip it and say why.
+            - When done, `npm run validate` and `npm run build` must both pass.
+            - Finish with a short plain summary of what you changed for each note.
+
+      - name: Check and publish
+        if: steps.notes.outputs.count != '0'
+        id: pub
+        run: |
+          npm run validate && npm run build
+          git config user.name "Matex update bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!dist'
+          if git diff --cached --quiet; then echo "changed=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -m "Update from notes" -m "$(cat /tmp/notes.txt)"
+          git push
+          echo "changed=yes" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          gh workflow run pages.yml
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+
+      - name: Mark notes done
+        if: steps.notes.outputs.count != '0' && success()
+        env: { SB_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+        run: |
+          msg="Built in version ${{ steps.pub.outputs.sha }}."
+          [ "${{ steps.pub.outputs.changed }}" = "yes" ] || msg="Looked at it, nothing needed to change."
+          curl -sf -X PATCH "$SB_URL/rest/v1/notes?id=in.(${{ steps.notes.outputs.ids }})" \
+            -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" -H "Content-Type: application/json" \
+            -d "{\"status\":\"done\",\"result\":\"$msg\"}"
+
+      - name: Mark notes failed
+        if: steps.notes.outputs.count != '0' && failure()
+        env: { SB_KEY: '${{ secrets.SUPABASE_SERVICE_KEY }}' }
+        run: |
+          curl -sf -X PATCH "$SB_URL/rest/v1/notes?id=in.(${{ steps.notes.outputs.ids }})" \
+            -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" -H "Content-Type: application/json" \
+            -d '{"status":"failed","result":"The update did not pass its checks, nothing was published. You can approve it again."}'
