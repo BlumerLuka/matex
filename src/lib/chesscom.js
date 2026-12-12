@@ -36,3 +36,20 @@ export async function allGames(user, months = 6, onProgress) {
   for (const a of arcs) { onProgress?.(a.split('/').slice(-2).join('-')); out.push(...await monthGames(a)); }
   return out.filter(g => g.rules === 'chess');
 }
+export async function player(user) { return getJson(`${API}${encodeURIComponent(user.toLowerCase())}`); }
+// Normalised game row for lists.
+export function gameRow(g, user) {
+  const lu = user.toLowerCase();
+  const meW = g.white.username.toLowerCase() === lu;
+  const me = meW ? g.white : g.black, them = meW ? g.black : g.white;
+  const DR = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
+  const res = me.result === 'win' ? 'w' : DR.includes(me.result) ? 'd' : 'l';
+  const moves = Math.ceil(((g.pgn || '').split(/\n\n/)[1] || '').replace(/\{[^}]*\}/g, '').replace(/\d+\.\.\./g, '').split(/\s+/).filter(t => t && !/^\d+\.$/.test(t) && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)).length / 2);
+  return {
+    id: (g.url || '').split('/').pop(), url: g.url, pgn: g.pgn, tc: g.time_class, timeControl: g.time_control, rated: g.rated,
+    white: { name: g.white.username, rating: g.white.rating }, black: { name: g.black.username, rating: g.black.rating },
+    meW, res, how: res === 'w' ? them.result : me.result, rating: me.rating, oppRating: them.rating, end: g.end_time * 1000, moves,
+    accW: g.accuracies?.white ?? null, accB: g.accuracies?.black ?? null,
+    opening: (g.eco || '').split('/').pop().replace(/-/g, ' ').replace(/\s\d.*$/, ''),
+  };
+}

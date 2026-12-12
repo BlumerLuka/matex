@@ -5,13 +5,15 @@ const dir = new URL('../src/content/', import.meta.url);
 let errors = 0, count = 0;
 const ids = new Set();
 const err = (where, msg) => { errors++; console.log(`✗ ${where}: ${msg}`); };
-for (const f of readdirSync(dir).filter(f => f.endsWith('.js'))) {
-  const items = (await import(new URL(f, dir))).default;
+const files = [...readdirSync(dir).filter(f => f.endsWith('.js')), ...readdirSync(new URL('openings/', dir)).filter(f => f.endsWith('.js')).map(f => 'openings/' + f)];
+for (const f of files) {
+  const mod = (await import(new URL(f, dir))).default;
+  const items = Array.isArray(mod) ? mod : [mod];
   for (const it of items) {
     count++;
     if (ids.has(it.id)) err(f, `duplicate id ${it.id}`); ids.add(it.id);
     if (it.lines) {
-      for (const l of it.lines) { const r = parseLine(START_FEN, l.moves); if (r.error) err(`${it.id} / ${l.name}`, r.error); }
+      for (const l of it.lines) { const r = parseLine(START_FEN, l.moves); if (r.error) err(`${it.id} / ${l.name}`, r.error); else if (/[{}]/.test(r.moves.map(m => m.comment).join(''))) err(`${it.id} / ${l.name}`, 'stray brace'); }
     }
     for (const [i, s] of (it.steps || []).entries()) {
       const w = `${it.id} step ${i + 1}`;

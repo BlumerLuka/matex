@@ -1,168 +1,311 @@
+// Openings: pick a repertoire, learn every move with its reason, see all branches, then practise.
 import { Chess } from 'chess.js';
-import { $, $$, esc, html, toast } from '../ui.js';
-import { createBoard, arrow, sanLine, pvToSan } from '../lib/board.js';
+import { $, $$, esc, html, icon, seg, bindSegs, tip, empty, plural, dropdown, bindDropdowns, scrollInto } from '../ui.js';
+import { createBoard, arrow, pvToSan } from '../lib/board.js';
 import { parseLine, START_FEN } from '../lib/line.js';
-import { lineBox } from '../lib/linebox.js';
 import { OPENINGS, openingById } from '../lib/lessons.js';
-import { openingsData } from '../lib/openings-db.js';
+import { openingsData, bookIndex } from '../lib/openings-db.js';
 import { engine, fmtScore } from '../lib/engine.js';
 import { store } from '../lib/store.js';
 import { schedule } from '../lib/srs.js';
+import { buildTree, pathOf, keyOf, moverOf, nodeByKey, drillPositions, numbered, miniBoard, commonPrefixFen } from '../lib/optree.js';
+import { describeMove } from '../lib/explain.js';
 
 const REC = ['italian', 'london', 'caro-kann', 'pirc', 'qgd', 'slav'];
 const custom = () => store.get('customOpenings', []);
 const allOpenings = () => [...OPENINGS, ...custom()];
 const findOpening = id => openingById(id) || custom().find(o => o.id === id);
+const epd = fen => fen.split(' ').slice(0, 4).join(' ');
+const known = o => { const t = buildTree(o); const pos = drillPositions(t.root, o.side); const s = store.get('opPos', {})[o.id] || {}; return [pos.filter(n => (s[keyOf(n)]?.box || 0) >= 2).length, pos.length]; };
+const fbHtml = (t, c = '') => `<div class="fb ${c} fade-in">${c === 'ok' ? icon('check', 'sm') : c === 'bad' ? icon('x', 'sm') : icon('info', 'sm')}<span>${t}</span></div>`;
 
 export function openingList(app) {
   const groups = [
-    { t: 'Openings for White', f: o => o.side === 'white' },
-    { t: 'Black against 1.e4', f: o => o.side === 'black' && /e4/.test(o.vs || '') },
-    { t: 'Black against 1.d4 (and the London)', f: o => o.side === 'black' && !/e4/.test(o.vs || '') },
+    ['Openings for White', o => o.side === 'white'],
+    ['Black against 1.e4', o => o.side === 'black' && /e4/.test(o.vs || '')],
+    ['Black against 1.d4 and the London', o => o.side === 'black' && !/e4/.test(o.vs || '')],
   ];
-  const srs = store.get('opSrs', {});
-  const progress = o => { const s = srs[o.id] || {}; const n = (o.lines || []).length; const known = Object.values(s).filter(x => x.box >= 2).length; return n ? `${known}/${n} lines learned` : ''; };
-  const isRec = o => REC.includes(o.id);
-  html(app, `<h1>Openings</h1>
-    <p class="muted" style="max-width:820px">Pick <b>one opening for White, one answer to 1.e4 and one to 1.d4</b>, and stick with them. Below 2000 you don't need many lines: learn the ideas and the moves people really play online, then drill them until they're automatic. Green = a good first choice if you have no repertoire yet.</p>
-    ${groups.map(g => { const os = allOpenings().filter(g.f); return os.length ? `<div class="op-group"><h2>${g.t}</h2><div class="grid">${os.map(o => `
-      <a class="card lcard ${isRec(o) ? 'rec' : ''}" href="#/opening/${encodeURIComponent(o.id)}"><span class="row"><span class="t">${esc(o.name)}</span><span class="spacer"></span><span class="pill">${esc(o.difficulty || '')}</span></span>
-      <span class="muted small">${esc(o.style || '')}${o.eco ? ' · ' + esc(o.eco) : ''} · ${(o.lines || []).length} lines</span><span class="small">${esc(progress(o))}</span></a>`).join('')}</div></div>` : ''; }).join('')}
-    <h2>Learn any other opening</h2>
-    <div class="card"><p>Want something not listed? Paste lines in PGN (one line per row, e.g. <code>1. e4 e5 2. Nf3 Nc6 3. Bc4 {my comment}</code>) and you get the same Learn + Drill + Variations tools.</p>
-      <div class="row"><input type="text" id="cname" placeholder="Opening name"/><select id="cside"><option value="white">I play White</option><option value="black">I play Black</option></select><input type="text" id="cprefix" placeholder="Lichess name prefix (optional, e.g. Sicilian Defense: Dragon)" style="flex:1"/></div>
-      <textarea id="clines" style="margin-top:.6rem" placeholder="1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6"></textarea>
-      <div class="row" style="margin-top:.6rem"><button class="primary" id="cadd">Add opening</button><span id="cerr" class="small"></span></div></div>`);
-  $('#cadd', app).addEventListener('click', () => {
+  html(app, `<div class="ph"><div><h1>Openings</h1><p class="sub">Pick one opening for White, one answer to 1.e4 and one to 1.d4. Learn why every move is played, then practise until the moves are automatic. Below 2000 that is all you need.</p></div>
+    <div class="actions"><button class="btn" id="addbtn">${icon('plus', 'sm')}Add your own</button></div></div>
+    <div class="card hidden stack" id="addbox" style="margin-bottom:var(--s4)"><h3>Add your own opening</h3><p class="small muted">One line per row, for example <span class="mono">1. e4 e5 2. Nf3 Nc6 3. Bc4 {why this move}</span>. You get the same Learn, Practice and Variations tools.</p>
+      <div class="grid g3"><div class="field"><label>Name</label><input class="input" id="cname" placeholder="e.g. My Sicilian"/></div><div class="field"><label>You play</label>${seg('cside', [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }], 'white', 'wide')}</div><div class="field"><label>Lichess name ${tip('Optional. Used to list all named variations, e.g. Sicilian Defense: Dragon Variation.')}</label><input class="input" id="cprefix" placeholder="Optional"/></div></div>
+      <div class="field"><label>Lines</label><textarea class="input" id="clines" placeholder="1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 g6"></textarea></div>
+      <div class="row"><button class="btn pri" id="cadd">Add opening</button><span id="cerr" class="small bad"></span></div></div>
+    ${groups.map(([t, f]) => { const os = allOpenings().filter(f); return os.length ? `<div class="sec-title"><h2>${t}</h2></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${os.map(card).join('')}</div>` : ''; }).join('')}`);
+  let cside = 'white';
+  bindSegs(app, (k, v) => { cside = v; });
+  $('#addbtn', app).onclick = () => $('#addbox', app).classList.toggle('hidden');
+  $('#cadd', app).onclick = () => {
     const name = $('#cname', app).value.trim(); const rows = $('#clines', app).value.split('\n').map(s => s.trim()).filter(Boolean);
     if (!name || !rows.length) return ($('#cerr', app).textContent = 'Add a name and at least one line.');
     for (const [i, r] of rows.entries()) { const p = parseLine(START_FEN, r); if (p.error) return ($('#cerr', app).textContent = `Line ${i + 1}: ${p.error}`); }
-    const o = { id: 'custom-' + Date.now(), name, side: $('#cside', app).value, vs: $('#cside', app).value === 'white' ? 'all' : '1.e4', custom: true, difficulty: 'Custom', style: 'Your own',
+    const o = { id: 'custom-' + Date.now(), name, side: cside, vs: cside === 'white' ? 'all' : '1.e4', custom: true, difficulty: 'Custom', style: 'Your own',
       explorer: $('#cprefix', app).value.trim() ? [$('#cprefix', app).value.trim()] : [], why: '', ideas: [], lines: rows.map((r, i) => ({ name: `Line ${i + 1}: ${parseLine(START_FEN, r).moves.slice(0, 6).map(m => m.san).join(' ')}`, moves: r })) };
     store.set('customOpenings', [...custom(), o]); location.hash = `#/opening/${o.id}`;
-  });
+  };
+  function card(o) {
+    const t = buildTree(o); const [k, n] = known(o);
+    return `<a class="card lcard" href="#/opening/${encodeURIComponent(o.id)}" style="gap:var(--s3)">
+      <div style="pointer-events:none">${miniBoard(commonPrefixFen(t.lines), o.side)}</div>
+      <div class="row between nw"><span class="t">${esc(o.name)}</span>${REC.includes(o.id) ? '<span class="tag acc">Good first pick</span>' : ''}</div>
+      <span class="d">${esc(o.style || '')} · ${esc(o.difficulty || '')} · ${plural((o.lines || []).length, 'line')}</span>
+      <div class="stack sm" style="margin-top:auto"><div class="row between xs muted"><span>Moves you know</span><span>${k}/${n}</span></div><div class="progress good"><div style="width:${n ? (k / n) * 100 : 0}%"></div></div></div></a>`;
+  }
 }
 
 export function opening(app, [id], q) {
-  const o = findOpening(id);
-  if (!o) { html(app, `<p>Opening not found. <a href="#/openings">Back</a></p>`); return; }
-  const orientation = o.side;
-  let tab = q.get('tab') || 'learn';
-  let li = 0, box = null, drill = null, destroyed = false;
-  const lines = (o.lines || []).map(l => ({ ...l, parsed: parseLine(START_FEN, l.moves) }));
-  html(app, `<div class="row"><a href="#/openings">← Openings</a></div>
-    <h1 style="margin-top:.6rem">${esc(o.name)} <span class="pill">${o.side === 'white' ? 'You play White' : 'You play Black'}</span> <span class="pill">${esc(o.difficulty || '')}</span></h1>
-    ${o.why ? `<div style="max-width:900px">${o.why}</div>` : ''}
-    ${o.ideas?.length ? `<details style="margin:.4rem 0 1rem"><summary><b>Key ideas and plans</b></summary><ul>${o.ideas.map(i => `<li>${esc(i)}</li>`).join('')}</ul></details>` : ''}
-    <div class="tabs" id="otabs"><button data-t="learn">📘 Learn the lines</button><button data-t="drill">🎯 Drill (memory)</button><button data-t="explore">🌳 All named variations</button>${o.custom ? '<button data-t="delete" class="ghost">Delete</button>' : ''}</div>
-    <div class="play"><div><div id="oboard"></div></div><div class="side" id="oside"></div></div>`);
-  const board = createBoard($('#oboard', app), { orientation, onMove: (mv, f) => drill?.onMove(mv, f) });
-  $$('#otabs button', app).forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.t === 'delete') { if (confirm('Delete this opening?')) { store.set('customOpenings', custom().filter(x => x.id !== o.id)); location.hash = '#/openings'; } return; }
-    tab = b.dataset.t; show();
-  }));
-  function show() {
-    box?.destroy?.(); box = null; drill = null;
-    $$('#otabs button', app).forEach(b => b.classList.toggle('on', b.dataset.t === tab));
-    if (tab === 'learn') learn(); else if (tab === 'drill') startDrill(); else explore();
-  }
+  const o = findOpening(decodeURIComponent(id || ''));
+  if (!o) { html(app, `<div class="card">${empty('openings', 'Opening not found', '', '<a class="btn" href="#/openings">All openings</a>')}</div>`); return; }
+  const { root, lines } = buildTree(o);
+  const me = o.side;
+  let tab = q.get('tab') || 'learn', node = root, pref = null, alive = true, mode = null;
+  const offs = [];
+  html(app, `<a class="crumb" href="#/openings">${icon('chevLeft', 'sm')}Openings</a>
+    <div class="ph"><div><h1>${esc(o.name)}</h1><p class="sub">${me === 'white' ? 'You play White' : 'You play Black'} · ${esc(o.style || '')} · ${esc(o.difficulty || '')}${o.custom ? ' · <a href="#" id="del">Delete</a>' : ''}</p></div>
+      <div class="actions">${seg('tab', [{ value: 'learn', label: 'Learn', icon: 'lessons' }, { value: 'practice', label: 'Practice', icon: 'target' }, { value: 'explore', label: 'All variations', icon: 'search' }], tab)}</div></div>
+    <div class="play"><div class="bcol"><div class="player"><span class="small muted" id="otop"></span></div><div id="oboard"></div>
+      <div class="ctrls"><button class="btn" data-n="first" title="Start">${icon('first')}</button><button class="btn" data-n="prev" title="Back (left arrow)">${icon('chevLeft')}</button><button class="btn" data-n="next" title="Forward (right arrow)">${icon('chevRight')}</button><button class="btn" data-n="flip" title="Flip board">${icon('flip')}</button></div></div>
+      <div class="side" id="oside"></div></div>
+    <div id="obelow"></div>`);
+  $('#del', app)?.addEventListener('click', e => { e.preventDefault(); if (confirm('Delete this opening?')) { store.set('customOpenings', custom().filter(x => x.id !== o.id)); location.hash = '#/openings'; } });
+  const board = createBoard($('#oboard', app), { orientation: me, onMove: (mv, f) => mode?.onMove(mv, f) });
+  const side = $('#oside', app);
+  bindSegs(app.querySelector('.ph'), (k, v) => { if (k === 'tab') { tab = v; show(); } });
+  $$('[data-n]', app).forEach(b => b.addEventListener('click', () => mode?.nav?.(b.dataset.n)));
+  const onKey = e => { if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return; const m = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'next' }[e.key]; if (m && mode?.nav) { e.preventDefault(); mode.nav(m); } };
+  document.addEventListener('keydown', onKey); offs.push(() => document.removeEventListener('keydown', onKey));
+  const ideas = o.ideas?.length ? o.ideas : o.plans || [];
+  html($('#obelow', app), o.why || ideas.length ? `<div class="sec-title"><h2>The ideas behind it</h2></div><div class="grid g2">${o.why ? `<div class="card prose">${o.why}</div>` : ''}${ideas.length ? `<div class="card"><h3 style="margin-bottom:var(--s2)">Plans to remember</h3><ul class="prose">${ideas.map(i => `<li class="small">${esc(i)}</li>`).join('')}</ul></div>` : ''}</div>` : '');
+  const setTab = v => { tab = v; $$('[data-seg=tab] button', app).forEach(b => b.classList.toggle('on', b.dataset.v === v)); show(); };
+  function show() { engine.cancelAll(); board.shapes([]); $('#otop', app).innerHTML = ''; mode = tab === 'learn' ? learn() : tab === 'practice' ? practice() : explore(); }
+  show();
 
+  // ───────────── Learn: walk the move tree ─────────────
   function learn() {
-    const side = $('#oside', app);
-    side.innerHTML = `<div class="card"><select id="lsel" style="width:100%">${lines.map((l, i) => `<option value="${i}">${esc(l.name)}</option>`).join('')}</select><div id="lbox" style="margin-top:.8rem"></div></div>
-      <p class="small muted">Tip: learn one line per day, then switch to Drill. Lines you drill come back on a schedule until they stick.</p>`;
-    const sel = $('#lsel', side); sel.value = li;
-    const load = () => { box?.destroy?.(); li = +sel.value; const l = lines[li]; box = lineBox($('#lbox', side), board, { fen: START_FEN, moves: l.parsed.moves, intro: l.parsed.intro, orientation }); };
-    sel.addEventListener('change', load); load();
-  }
-
-  // ── Drill: spaced repetition per line
-  function pickLine() {
-    const s = store.get('opSrs', {})[o.id] || {};
-    const now = Date.now();
-    const scored = lines.map((l, i) => ({ i, st: s[l.name] })).sort((a, b) => (a.st?.due ?? 0) - (b.st?.due ?? 0) || (a.st?.box ?? 0) - (b.st?.box ?? 0));
-    const due = scored.filter(x => !x.st || x.st.due <= now);
-    return (due[0] || scored[0]).i;
-  }
-  function startDrill(force) {
-    const side = $('#oside', app);
-    const i = force ?? pickLine();
-    const l = lines[i]; const mv = l.parsed.moves;
-    const meW = o.side === 'white';
-    let k = 0, mistakes = 0;
-    const s = store.get('opSrs', {})[o.id] || {};
-    const learned = lines.filter(x => (s[x.name]?.box || 0) >= 2).length;
-    const dueN = lines.filter(x => !s[x.name] || s[x.name].due <= Date.now()).length;
-    side.innerHTML = `<div class="card"><h3 style="margin-top:0">🎯 ${esc(l.name)}</h3>
-      <p class="small muted">Play the ${meW ? 'White' : 'Black'} moves from memory. The site plays the other side. ${learned}/${lines.length} lines learned · ${dueN} due now.</p>
-      <div id="dfb" class="feedback info">Your move.</div>
-      <div class="comment small" id="dcom" style="margin-top:.6rem"></div>
-      <div class="row" style="margin-top:.6rem"><button id="dhint">💡 Show move</button><button id="dnext" class="primary">Next line ▶</button><select id="dsel">${lines.map((x, j) => `<option value="${j}" ${j === i ? 'selected' : ''}>${esc(x.name)} ${s[x.name] ? '· box ' + s[x.name].box : ''}</option>`).join('')}</select></div></div>`;
-    $('#dnext', side).onclick = () => startDrill();
-    $('#dsel', side).onchange = e => startDrill(+e.target.value);
-    $('#dhint', side).onclick = () => { if (mv[k]) { mistakes++; board.shapes([arrow(mv[k].from + mv[k].to)]); } };
-    const fb = (t, c) => { const f = $('#dfb', side); f.className = 'feedback ' + c; f.innerHTML = t; };
-    const fenAt = n => (n ? mv[n - 1].fen : START_FEN);
-    const myTurn = n => (n % 2 === 0) === meW;
-    const advance = () => {
-      while (k < mv.length && !myTurn(k)) { k++; }
-      board.set({ fen: fenAt(k), lastMove: k ? [mv[k - 1].from, mv[k - 1].to] : undefined, interactive: k < mv.length ? o.side : false, orientation });
-      if (k >= mv.length) done();
-    };
-    const done = () => {
-      store.update('opSrs', {}, all => { const x = all[o.id] || {}; x[l.name] = schedule(x[l.name] || {}, mistakes === 0); all[o.id] = x; return all; });
-      fb(mistakes ? `Line finished with ${mistakes} mistake(s). It comes back soon.` : '✓ Perfect! Next review in a few days.', mistakes ? 'bad' : 'ok');
-    };
-    drill = {
-      onMove(m, f) {
-        const want = mv[k];
-        if (!want) return;
-        if (m.san === want.san) {
-          k++; fb('✓', 'ok');
-          $('#dcom', side).textContent = want.comment || '';
-          board.set({ fen: f, lastMove: [m.from, m.to], interactive: false });
-          if (k < mv.length) setTimeout(() => { if (!destroyed && drill) { const opp = mv[k]; if (opp && !myTurn(k)) { $('#dcom', side).textContent = opp.comment || $('#dcom', side).textContent; } advance(); } }, 450);
-          else done();
-        } else {
-          mistakes++;
-          board.set({ fen: f, lastMove: [m.from, m.to], interactive: false });
-          fb(`✗ In this line you play <b>${esc(want.san)}</b>. Play it to continue.`, 'bad');
-          setTimeout(() => board.set({ fen: fenAt(k), interactive: o.side, lastMove: k ? [mv[k - 1].from, mv[k - 1].to] : undefined, shapes: [arrow(want.from + want.to)] }), 700);
-        }
+    let off = null; // left the repertoire: { base, moves:[san], fen }
+    html(side, `<div class="card" style="padding:var(--s3)"><div class="row between nw" style="margin-bottom:var(--s2)"><span class="label">Moves so far</span>${dropdown('line', [{ value: '', label: 'Follow any line' }, ...lines.map((l, i) => ({ value: String(i), label: l.name }))], pref == null ? '' : String(pref), { right: true })}</div><div class="line-moves scroll" id="path" style="max-height:64px"></div></div>
+      <div class="card coach scroll" id="why" style="flex:0 0 auto;max-height:42%"></div>
+      <div class="card panel-fill"><div class="card-h"><h3 id="nexth">What can happen next</h3><span class="xs muted" id="nexts"></span></div><div class="list scroll" id="next" style="flex:1"></div></div>`);
+    bindDropdowns(side, (k, v) => { pref = v === '' ? null : +v; off = null; node = root; paint(); });
+    const go = n => { if (!n) return; off = null; node = n; paint(); };
+    function pick(n) { if (!n.children.length) return null; if (pref != null) { const c = n.children.find(x => x.lines.includes(lines[pref])); if (c) return c; } return n.children[0]; }
+    const api = {
+      nav(d) {
+        if (d === 'flip') return board.flip();
+        if (off) { if (d === 'prev') { off.moves.pop(); off.fens.pop(); if (!off.moves.length) off = null; else off.fen = off.fens.at(-1); } else if (d === 'first') { off = null; node = root; } return paint(); }
+        if (d === 'first') node = root;
+        else if (d === 'prev') node = node.parent || root;
+        else if (d === 'next') { const c = pick(node); if (c) node = c; }
+        paint();
+      },
+      onMove(mv, f) {
+        if (off) { off.moves.push(mv.san); off.fens.push(f); off.fen = f; return paint(); }
+        const c = node.children.find(x => x.san === mv.san);
+        if (c) { node = c; paint(); } else { off = { base: node, moves: [mv.san], fens: [f], fen: f }; paint(); }
       },
     };
-    k = 0; advance();
+    async function paint() {
+      const p = pathOf(off ? off.base : node);
+      const pathEl = $('#path', side);
+      pathEl.innerHTML = p.length || off ? p.map(n => `<span data-k="${esc(keyOf(n))}" class="${n === node && !off ? 'cur' : 'past'}">${n.ply % 2 ? Math.ceil(n.ply / 2) + '.' : ''}${esc(n.san)}</span>`).join(' ') + (off ? ' ' + off.moves.map(s => `<span class="cur" style="box-shadow:inset 0 -2px 0 var(--warn)">${esc(s)}</span>`).join(' ') : '') : '<span class="faint">Start position. Press the right arrow or pick a move below.</span>';
+      $$('#path [data-k]', side).forEach(s => s.onclick = () => go(nodeByKey(root, s.dataset.k)));
+      const curs = $$('#path .cur', side); if (curs.length) scrollInto(pathEl, curs.at(-1));
+      const why = $('#why', side), nx = $('#next', side);
+      if (off) {
+        const fen = off.fen;
+        board.set({ fen, interactive: 'both' });
+        why.style.setProperty('--c', 'var(--warn)');
+        why.innerHTML = `<div class="head">${icon('info')}<h3>Not in your lines</h3><span class="ev" id="offev"></span></div><p class="small">You left the repertoire with <b>${esc(off.moves[0])}</b>. Keep moving pieces to explore, or press back to return.</p><p class="small muted" id="offname" style="margin-top:var(--s2)"></p>`;
+        $('#nexth', side).textContent = 'Stockfish suggests'; $('#nexts', side).textContent = '';
+        nx.innerHTML = `<div class="loading" style="padding:var(--s2)"><div class="spinner"></div>Thinking</div>`;
+        $('#otop', app).innerHTML = '';
+        const nm = (await bookIndex()).get(epd(fen)); if (off?.fen === fen && nm) $('#offname', side).textContent = `Known as: ${nm}`;
+        try {
+          const r = await engine.analyse(fen, { depth: 16, multipv: 3, movetime: 1500 });
+          if (!alive || !off || off.fen !== fen) return;
+          $('#offev', side).textContent = fmtScore(r.lines[0]);
+          nx.innerHTML = r.lines.map(l => `<div data-u="${l.pv[0]}"><b class="mono" style="min-width:56px">${esc(pvToSan(fen, l.pv, 1)[0] || '')}</b><span class="grow small muted">${esc(pvToSan(fen, l.pv, 5).slice(1).join(' '))}</span><span class="mono small">${fmtScore(l)}</span></div>`).join('');
+          $$('[data-u]', nx).forEach(d => d.onclick = () => { const c = new Chess(fen); const m = c.move({ from: d.dataset.u.slice(0, 2), to: d.dataset.u.slice(2, 4), promotion: d.dataset.u[4] }); api.onMove(m, c.fen()); });
+        } catch {}
+        return;
+      }
+      const lineHere = pref != null ? lines[pref] : node.lines.length === 1 ? node.lines[0] : null;
+      board.set({ fen: node.fen, lastMove: node.san ? [node.from, node.to] : undefined, interactive: 'both', shapes: node.children.slice(0, 4).map((c, i) => arrow(c.from + c.to, i === 0 ? (moverOf(c) === me ? 'green' : 'blue') : 'paleGrey')) });
+      $('#otop', app).innerHTML = lineHere ? `Line: <b style="color:var(--text)">${esc(lineHere.name)}</b>` : node.ply ? `${plural(node.lines.length, 'line')} go through this position` : `${plural(lines.length, 'line')} in this opening`;
+      if (!node.san) {
+        why.style.setProperty('--c', 'var(--acc)');
+        why.innerHTML = `<div class="head">${icon('openings')}<h3>How this works</h3></div><p class="small">Step through the moves with the arrow keys or pick a move below. Every move says why it is played. Where the opening branches, all options are listed with what they mean.</p><p class="small muted" style="margin-top:var(--s2)">You can also drag pieces yourself, for both sides. If you leave your lines, Stockfish shows what is good.</p>`;
+      } else {
+        const mine = moverOf(node) === me;
+        why.style.setProperty('--c', mine ? 'var(--good)' : 'var(--acc)');
+        let text = node.comment; if (!text) { try { text = describeMove(node.parent.fen, node.from + node.to); } catch { text = ''; } }
+        const showIdea = lineHere?.idea && (!node.children.length || node.ply === 1 || pref != null && node.ply <= 2);
+        why.innerHTML = `<div class="head"><span class="tag ${mine ? 'good' : 'acc'}">${mine ? 'You play' : 'Opponent plays'}</span><h3 class="mono">${esc(numbered(node))}</h3></div><p>${esc(text)}</p>
+          ${showIdea ? `<div class="alt" style="margin-top:var(--s3)"><div class="grow"><div class="k">${!node.children.length ? 'End of the line: what to remember' : 'What this line is about'}</div><span class="small">${esc(lineHere.idea)}</span></div></div>` : ''}`;
+      }
+      const kids = node.children;
+      $('#nexth', side).textContent = !kids.length ? 'End of this line' : kids.length > 1 ? (moverOf(kids[0]) === me ? 'Your options here' : 'Your opponent can play') : moverOf(kids[0]) === me ? 'Your next move' : 'Your opponent usually plays';
+      $('#nexts', side).textContent = kids.length > 1 ? `${kids.length} branches` : '';
+      let h = kids.map(c => {
+        const names = [...new Set(c.lines.map(l => l.name))];
+        return `<div data-k="${esc(keyOf(c))}" style="align-items:flex-start"><b class="mono nowrap" style="min-width:64px">${esc(numbered(c))}</b><span class="grow"><span class="small">${esc(c.comment || '')}</span><span class="xs muted" style="display:block;margin-top:2px">${esc(names.slice(0, 2).join(', '))}${names.length > 2 ? ` and ${names.length - 2} more` : ''}</span></span>${icon('chevRight', 'sm')}</div>`;
+      }).join('');
+      if (!kids.length) h = `<div style="cursor:default" class="small muted">${lines.length > 1 ? 'Go back to a branch point to see the other lines, or practise.' : 'Now practise it until it is automatic.'}</div><div data-act="practice"><span class="grow"><b>Practise this opening</b></span>${icon('chevRight', 'sm')}</div>`;
+      nx.innerHTML = h + `<div id="others" style="display:none"></div>`;
+      $$('[data-k]', nx).forEach(d => d.onclick = () => go(nodeByKey(root, d.dataset.k)));
+      $('[data-act=practice]', nx)?.addEventListener('click', () => setTab('practice'));
+      // Other known moves people play here (Lichess names), not in the repertoire.
+      const here = node; const bi = await bookIndex(); if (!alive || here !== node || off) return;
+      const c = new Chess(node.fen); const others = [];
+      for (const m of c.moves({ verbose: true })) { if (kids.some(k => k.san === m.san)) continue; c.move(m); const nm = bi.get(epd(c.fen())); c.undo(); if (nm) others.push([m, nm]); }
+      const el = $('#others', nx);
+      if (others.length && el) {
+        el.outerHTML = `<div style="cursor:default;padding-top:var(--s3)" class="label">Other known moves here, not in your lines</div>${others.slice(0, 8).map(([m, nm]) => `<div data-off="${m.from + m.to + (m.promotion || '')}"><b class="mono" style="min-width:64px">${esc(m.san)}</b><span class="grow xs muted">${esc(nm)}</span>${icon('chevRight', 'sm')}</div>`).join('')}`;
+        $$('[data-off]', nx).forEach(d => d.onclick = () => { const cc = new Chess(node.fen); const m = cc.move({ from: d.dataset.off.slice(0, 2), to: d.dataset.off.slice(2, 4), promotion: d.dataset.off[4] }); api.onMove(m, cc.fen()); });
+      }
+    }
+    paint();
+    return api;
   }
 
-  async function explore() {
-    const side = $('#oside', app);
-    side.innerHTML = `<div class="card"><p class="small muted">Every named variation of this opening from the Lichess opening database. Click one to see it on the board with a Stockfish evaluation.</p><input type="text" id="xf" placeholder="Filter…" style="width:100%"/><div class="explorer" id="xl" style="margin-top:.6rem">Loading…</div></div><div class="card" id="xv"></div>`;
-    const { list } = await openingsData();
-    if (destroyed) return;
-    const pre = o.explorer || [];
-    const mine = list.filter(([, name]) => pre.some(p => name === p || name.startsWith(p + ':') || name.startsWith(p + ',') || name.startsWith(p)));
-    const render = f => {
-      const rows = mine.filter(r => !f || r[1].toLowerCase().includes(f.toLowerCase())).slice(0, 400);
-      $('#xl', side).innerHTML = rows.map((r, i) => `<div data-i="${mine.indexOf(r)}"><span>${esc(r[1].replace(/^[^:]+: ?/, '') || r[1])}</span><span class="muted small">${esc(r[0])}</span></div>`).join('') || '<span class="muted">No named variations found for this opening.</span>';
-      $$('#xl div[data-i]', side).forEach(d => d.addEventListener('click', () => pick(mine[+d.dataset.i])));
-    };
-    $('#xf', side).addEventListener('input', e => render(e.target.value));
-    render('');
-    async function pick([eco, name, pgn]) {
-      box?.destroy?.();
-      const p = parseLine(START_FEN, pgn);
-      $('#xv', side).innerHTML = `<h3 style="margin-top:0">${esc(name)} <span class="muted small">${esc(eco)}</span></h3><div id="xbox"></div><p class="small" id="xeval">Stockfish: thinking…</p>`;
-      box = lineBox($('#xbox', side), board, { fen: START_FEN, moves: p.moves, orientation });
-      box.goto(p.moves.length);
-      const fen = p.moves[p.moves.length - 1]?.fen || START_FEN;
-      engine.cancelAll();
-      try {
-        const r = await engine.analyse(fen, { depth: 18, multipv: 3, movetime: 3000 });
-        const el = $('#xeval', side); if (!el) return;
-        el.innerHTML = `<b>Stockfish:</b> ${fmtScore(r.lines[0])} (from White's view). Best continuations: ${r.lines.map(l => `<b>${esc(pvToSan(fen, l.pv, 1)[0])}</b> ${fmtScore(l)}`).join(', ')}`;
-      } catch {}
+  // ───────────── Practice ─────────────
+  function practice() {
+    let pm = store.get('opPracticeMode', 'lines');
+    html(side, `${seg('pm', [{ value: 'lines', label: 'Play the lines', icon: 'play' }, { value: 'find', label: 'Find the move', icon: 'target' }], pm, 'wide')}<div class="card panel-fill" id="pp"></div>`);
+    const pp = $('#pp', side);
+    let sub = null, gen = 0;
+    const api = { onMove: (mv, f) => sub?.onMove(mv, f), nav: d => { if (d === 'flip') board.flip(); } };
+    bindSegs(side, (k, v) => { pm = v; store.set('opPracticeMode', v); run(); });
+    const later = (g, f, ms) => setTimeout(() => { if (alive && g === gen && mode === api) f(); }, ms);
+    function run() { $('#otop', app).innerHTML = ''; sub = pm === 'lines' ? playLines() : findMove(); }
+    run();
+    return api;
+
+    // Play a whole line from memory. Lines you know least come first.
+    function playLines(force) {
+      const g = ++gen;
+      const s = store.get('opSrs', {})[o.id] || {};
+      const now = Date.now();
+      const order = lines.map((l, i) => ({ i, st: s[l.name] })).sort((a, b) => (a.st?.due ?? 0) - (b.st?.due ?? 0) || (a.st?.box ?? 0) - (b.st?.box ?? 0));
+      const i = force ?? (order.find(x => !x.st || x.st.due <= now) || order[0]).i;
+      const l = lines[i]; const mv = l.parsed.moves;
+      const meW = me === 'white';
+      let k = 0, mistakes = 0, done = false;
+      const learned = lines.filter(x => (s[x.name]?.box || 0) >= 2).length;
+      html(pp, `<div class="stack lg" style="height:100%"><div class="field"><label>Line</label>${dropdown('pline', lines.map((x, j) => ({ value: String(j), label: x.name })), String(i), { width: '100%' })}</div>
+        <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted row nw" style="gap:4px">Lines learned ${tip('You play your moves of the line from memory; the opponent plays theirs. A line counts as learned after two clean runs on different days. Lines come back after 1, 3, 7 and 16 days.')}</div><b style="font-size:20px">${learned}/${lines.length}</b></div><div><div class="xs muted">Due now</div><b style="font-size:20px">${lines.filter(x => !s[x.name] || s[x.name].due <= now).length}</b></div></div>
+        <div id="fb" style="min-height:44px"></div>
+        <div class="scroll small" id="dcom" style="flex:1"></div>
+        <div class="row"><button class="btn" id="dhint">${icon('bulb', 'sm')}Show move</button><span class="grow"></span><button class="btn pri" id="dnext">Next line${icon('chevRight', 'sm')}</button></div></div>`);
+      bindDropdowns(pp, (kk, v) => { sub = playLines(+v); });
+      $('#dnext', pp).onclick = () => { sub = playLines(); };
+      $('#dhint', pp).onclick = () => { if (mv[k] && !done && myTurn(k)) { mistakes++; board.shapes([arrow(mv[k].from + mv[k].to)]); } };
+      $('#otop', app).innerHTML = `Play the ${meW ? 'White' : 'Black'} moves from memory`;
+      const fb = (t, c) => { $('#fb', pp).innerHTML = fbHtml(t, c); };
+      const com = (n, t) => { $('#dcom', pp).innerHTML = t ? `<span class="label">${esc(n)}</span><p class="small" style="margin-top:4px">${esc(t)}</p>` : ''; };
+      const fenAt = n => (n ? mv[n - 1].fen : START_FEN);
+      const myTurn = n => (n % 2 === 0) === meW;
+      fb(l.idea ? esc(l.idea) : 'Your move.');
+      const advance = () => {
+        if (k < mv.length && !myTurn(k)) { const om = mv[k]; k++; com(`Opponent: ${om.san}`, om.comment); }
+        board.set({ fen: fenAt(k), lastMove: k ? [mv[k - 1].from, mv[k - 1].to] : undefined, interactive: k < mv.length ? me : false, orientation: me });
+        if (k >= mv.length) finish();
+      };
+      const finish = () => {
+        if (done) return; done = true;
+        store.update('opSrs', {}, all => { const x = all[o.id] || {}; x[l.name] = schedule(x[l.name] || {}, mistakes === 0); all[o.id] = x; return all; });
+        store.update('opPos', {}, all => { const x = all[o.id] || {}; let n = root; for (const m of mv) { if (n.ply % 2 === (meW ? 0 : 1)) { const key = keyOf(n); x[key] = schedule(x[key] || {}, mistakes === 0); } n = n.children.find(c => c.san === m.san); if (!n) break; } all[o.id] = x; return all; });
+        fb(mistakes ? `Line finished with ${plural(mistakes, 'mistake')}. It comes back soon.` : 'Perfect. This line comes back in a few days.', mistakes ? 'bad' : 'ok');
+      };
+      advance();
+      return {
+        onMove(m, f) {
+          const want = mv[k]; if (!want || done) return;
+          if (m.san === want.san) {
+            k++; fb('Correct.', 'ok'); com(`You: ${want.san}`, want.comment);
+            board.set({ fen: f, lastMove: [m.from, m.to] });
+            if (k < mv.length) later(g, advance, 550); else finish();
+          } else {
+            mistakes++;
+            board.set({ fen: f, lastMove: [m.from, m.to] });
+            fb(`In this line you play <b>${esc(want.san)}</b>. ${esc(want.comment || '')}`, 'bad');
+            later(g, () => { if (!done) board.set({ fen: fenAt(k), interactive: me, lastMove: k ? [mv[k - 1].from, mv[k - 1].to] : undefined, shapes: [arrow(want.from + want.to)] }); }, 700);
+          }
+        },
+      };
+    }
+
+    // Random positions from the repertoire, chess.com style: play the right move.
+    function findMove() {
+      const g = ++gen;
+      const all = drillPositions(root, me);
+      const s = store.get('opPos', {})[o.id] || {};
+      const now = Date.now();
+      const due = all.filter(n => !s[keyOf(n)] || s[keyOf(n)].due <= now);
+      const pool = due.length ? due : all;
+      const n = pool[Math.floor(Math.random() * pool.length)];
+      const knownN = all.filter(x => (s[keyOf(x)]?.box || 0) >= 2).length;
+      let tries = 0, solved = false;
+      const answers = n.children;
+      html(pp, `<div class="stack lg" style="height:100%"><div class="row nw" style="gap:var(--s5)"><div><div class="xs muted row nw" style="gap:4px">Positions known ${tip('Every position in your lines where it is your move. A position counts as known after two right answers on different days. Missed ones come back sooner.')}</div><b style="font-size:20px">${knownN}/${all.length}</b></div><div><div class="xs muted">Due now</div><b style="font-size:20px">${due.length}</b></div></div>
+        <div><div class="label">What just happened</div><p class="small" style="margin-top:4px">${n.san ? `Your opponent played <b class="mono">${esc(numbered(n))}</b>. ${esc(n.comment || '')}` : 'The game starts. What is your first move?'}</p></div>
+        <div id="fb" style="min-height:44px">${fbHtml('Play the move from your repertoire.')}</div>
+        <div class="scroll" id="dcom" style="flex:1"></div>
+        <div class="row"><button class="btn" id="fshow">Show answer</button><span class="grow"></span><button class="btn pri" id="fnext">Next position${icon('chevRight', 'sm')}</button></div></div>`);
+      board.set({ fen: n.fen, lastMove: n.san ? [n.from, n.to] : undefined, interactive: me, orientation: me });
+      const names = [...new Set(n.lines.map(l => l.name))];
+      $('#otop', app).innerHTML = `From <b style="color:var(--text)">${esc(names[0])}</b>${names.length > 1 ? ` and ${names.length - 1} more` : ''}`;
+      const fb = (t, c) => { $('#fb', pp).innerHTML = fbHtml(t, c); };
+      const record = ok => store.update('opPos', {}, a => { const x = a[o.id] || {}; x[keyOf(n)] = schedule(x[keyOf(n)] || {}, ok); a[o.id] = x; return a; });
+      const reveal = () => { $('#dcom', pp).innerHTML = answers.map(c => `<p class="small" style="margin-bottom:var(--s2)"><b class="mono">${esc(c.san)}</b> ${esc(c.comment || '')}</p>`).join(''); };
+      $('#fshow', pp).onclick = () => { if (solved) return; solved = true; record(false); board.set({ fen: n.fen, lastMove: n.san ? [n.from, n.to] : undefined, shapes: answers.map(c => arrow(c.from + c.to)) }); fb(`The move is <b>${esc(answers.map(c => c.san).join(' or '))}</b>. It comes back soon.`); reveal(); };
+      $('#fnext', pp).onclick = () => { sub = findMove(); };
+      return {
+        onMove(m, f) {
+          if (solved) return;
+          const c = answers.find(x => x.san === m.san);
+          board.set({ fen: f, lastMove: [m.from, m.to] });
+          if (c) { solved = true; record(tries === 0); fb(`<b>Correct.</b> ${tries ? 'It comes back soon.' : ''}`, 'ok'); reveal(); if (store.get('pzAuto', true) && !tries) later(g, () => { sub = findMove(); }, 2600); }
+          else { tries++; fb(`${esc(m.san)} is not in your lines. Try again.`, 'bad'); later(g, () => { if (!solved) board.set({ fen: n.fen, lastMove: n.san ? [n.from, n.to] : undefined, interactive: me }); }, 700); }
+        },
+      };
     }
   }
-  show();
-  return () => { destroyed = true; box?.destroy?.(); };
+
+  // ───────────── All named variations (Lichess) ─────────────
+  function explore() {
+    html(side, `<div class="card panel-fill"><div class="card-h"><h3>Every named variation</h3>${tip('From the Lichess opening database. Click one to see it on the board with a Stockfish evaluation.')}</div><div class="input-wrap" style="margin-bottom:var(--s2)">${icon('search', 'sm')}<input class="input" id="xf" placeholder="Filter variations"/></div><div class="list scroll" id="xl" style="flex:1"><div class="loading"><div class="spinner"></div>Loading</div></div></div>
+      <div class="card" id="xv" style="flex:0 0 auto"><p class="small muted">Pick a variation to see it.</p></div>`);
+    let moves = [], at = 0;
+    board.set({ fen: START_FEN, orientation: me });
+    const setPos = () => { const m = moves[at - 1]; board.set({ fen: m ? m.fen : START_FEN, lastMove: m ? [m.from, m.to] : undefined }); $$('#xmoves span', side).forEach((s, i) => { s.className = i < at ? (i === at - 1 ? 'cur' : 'past') : 'future'; }); };
+    const api = { onMove: () => {}, nav(d) { if (d === 'flip') return board.flip(); if (!moves.length) return; at = d === 'first' ? 0 : d === 'prev' ? Math.max(0, at - 1) : Math.min(moves.length, at + 1); setPos(); } };
+    (async () => {
+      const { list } = await openingsData(); if (!alive || mode !== api) return;
+      const pre = o.explorer || [];
+      const mine = list.filter(([, name]) => pre.some(p => name === p || name.startsWith(p)));
+      const render = f => {
+        const rows = mine.filter(r => !f || r[1].toLowerCase().includes(f.toLowerCase())).slice(0, 400);
+        $('#xl', side).innerHTML = rows.map(r => `<div data-i="${mine.indexOf(r)}"><span class="grow small">${esc(r[1].includes(':') ? r[1].split(':').slice(1).join(':').trim() : r[1])}</span><span class="xs faint mono">${esc(r[0])}</span></div>`).join('') || '<div class="small muted" style="cursor:default">No named variations found.</div>';
+        $$('#xl [data-i]', side).forEach(d => d.onclick = () => { $$('#xl [data-i]', side).forEach(x => x.classList.toggle('on', x === d)); pickVar(mine[+d.dataset.i]); });
+      };
+      $('#xf', side).oninput = e => render(e.target.value);
+      render('');
+    })();
+    async function pickVar([, name, pgn]) {
+      moves = parseLine(START_FEN, pgn).moves; at = moves.length;
+      $('#xv', side).innerHTML = `<h3>${esc(name)}</h3><div class="line-moves" id="xmoves" style="margin-top:var(--s2)">${moves.map((m, i) => `<span>${i % 2 ? '' : i / 2 + 1 + '.'}${esc(m.san)}</span>`).join(' ')}</div><p class="small muted" id="xeval" style="margin-top:var(--s2)">Stockfish is thinking</p>`;
+      $$('#xmoves span', side).forEach((s, i) => s.onclick = () => { at = i + 1; setPos(); });
+      setPos();
+      const fen = moves.at(-1)?.fen || START_FEN;
+      engine.cancelAll();
+      try {
+        const r = await engine.analyse(fen, { depth: 18, multipv: 3, movetime: 2500 });
+        const el = $('#xeval', side); if (!el || !alive) return;
+        el.innerHTML = `Stockfish: <b>${fmtScore(r.lines[0])}</b> (plus is good for White). Best next moves: ${r.lines.map(l => `<b class="mono">${esc(pvToSan(fen, l.pv, 1)[0])}</b> <span class="mono">${fmtScore(l)}</span>`).join(', ')}`;
+      } catch {}
+    }
+    return api;
+  }
+  return () => { alive = false; offs.forEach(f => f()); engine.cancelAll(); };
 }

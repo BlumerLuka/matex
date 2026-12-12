@@ -1,0 +1,315 @@
+// Game analysis page: context, accuracy, move explanation, moves. Then structured takeaways.
+import { $, $$, esc, html, toast, CLS, badge, icon, tcIcon, tip, empty, scrollInto, fmtDate, plural } from '../ui.js';
+import { createBoard, arrow, uciToSan } from '../lib/board.js';
+import { winPct, fmtScore } from '../lib/engine.js';
+import { describeMove, TAGS } from '../lib/explain.js';
+import { findGame } from '../lib/chesscom.js';
+import { store } from '../lib/store.js';
+import { username } from '../lib/profile.js';
+import { lessonsFor } from '../lib/lessons.js';
+import { parseGame, runAnalysis, saveSummary, accuracy, evalPosition, winFor, opp, BAD } from '../lib/analysis.js';
+
+const fmtClock = s => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : s.toFixed(1));
+const fmtTc = tc => { const [a, b] = (tc || '').split('+'); if (!a) return ''; if (a.includes('/')) return 'Daily'; const m = +a / 60; return `${m >= 1 ? m + ' min' : a + ' sec'}${+b ? ' + ' + b : ''}`; };
+const REASONS = ['Missed their threat', 'Missed my tactic', 'No plan', 'Time trouble', 'Opening gap', 'Endgame technique', 'Rushed or tilted'];
+
+export default function gamePage(app, [id]) {
+  let alive = true; const offs = [];
+  html(app, `<a class="crumb" href="#/games">${icon('chevLeft', 'sm')}Games</a><div id="g">${'<div class="card">' + '<div class="loading"><div class="spinner"></div><span id="gl">Loading the game from chess.com</span></div></div>'}</div>`);
+  load();
+  async function load() {
+    let g = null;
+    try { g = JSON.parse(sessionStorage.getItem('g:' + id) || 'null'); } catch {}
+    const user = username();
+    if (!g) {
+      if (!user) return html($('#g', app), `<div class="card">${empty('profile', 'Add your chess.com username first', 'To find a game by its link, Matex looks it up in your chess.com archive.', '<a class="btn pri" href="#/profile">Go to profile</a>')}</div>`);
+      try {
+        const f = await findGame(user, id, 36, m => { const el = $('#gl', app); if (el) el.textContent = `Searching your games from ${m}`; });
+        if (!f) return html($('#g', app), `<div class="card">${empty('search', 'Game not found', `Game ${esc(id)} is not in ${esc(user)}'s games of the last 3 years. Matex can only analyse your own chess.com games.`, '<a class="btn" href="#/games">Back to games</a>')}</div>`);
+        g = { pgn: f.pgn, url: f.url, tc: f.time_class, end: f.end_time * 1000 };
+      } catch (e) { return html($('#g', app), `<div class="fb bad">${icon('info', 'sm')}${esc(e.message)}</div>`); }
+    }
+    if (!alive) return;
+    try { await run({ ...g, id, user }); } catch (e) { if (e.message !== 'cancelled') { console.error(e); html($('#g', app), `<div class="fb bad">${icon('info', 'sm')}Could not analyse this game: ${esc(e.message)}</div>`); } }
+  }
+
+  async function run(game) {
+    const G = await parseGame(game.pgn, game.user);
+    const { H, plies, fens, userColor, initial, openingTitle } = G;
+    const evals = G.evals = new Array(fens.length).fill(null);
+    const W = { name: H.White, rating: H.WhiteElo }, B = { name: H.Black, rating: H.BlackElo };
+    const myRes = H.Result === '1/2-1/2' ? 'd' : (H.Result === '1-0') === (userColor === 'w') ? 'w' : 'l';
+    const root = $('#g', app);
+    html(root, `
+      <div class="card" style="margin-bottom:var(--s4)"><div class="row between">
+        <div class="row" style="gap:var(--s4)"><span class="row muted small nw" style="gap:6px">${tcIcon(game.tc)}${esc(fmtTc(H.TimeControl) || game.tc || '')}</span>
+          <span class="row nw" style="gap:var(--s3)"><span class="row nw" style="gap:6px"><i style="width:12px;height:12px;border-radius:3px;background:#e8ebef"></i><b>${esc(W.name)}</b><span class="muted">${esc(W.rating)}</span></span>
+          <span class="mono muted">${esc(H.Result === '1/2-1/2' ? '½-½' : H.Result)}</span>
+          <span class="row nw" style="gap:6px"><i style="width:12px;height:12px;border-radius:3px;background:#2b2f35;border:1px solid var(--line2)"></i><b>${esc(B.name)}</b><span class="muted">${esc(B.rating)}</span></span></span>
+          <span class="res ${myRes}">${{ w: 'You won', l: 'You lost', d: 'Draw' }[myRes]}</span></div>
+        <div class="row small muted">${esc(openingTitle)}${openingTitle ? ' · ' : ''}${game.end ? fmtDate(game.end, { day: 'numeric', month: 'short', year: 'numeric' }) : esc(H.Date || '')}${game.url ? ` · <a href="${esc(game.url)}" target="_blank" rel="noopener" class="row nw" style="gap:4px;display:inline-flex">chess.com${icon('ext', 'sm')}</a>` : ''}</div>
+      </div></div>
+      <div class="play">
+        <div class="bcol">
+          <div class="player" id="ptop"></div>
+          <div class="board-row"><div class="evalbar" id="ebar"><div class="w" style="height:50%"></div><span></span></div><div id="board" style="flex:1"></div></div>
+          <div class="player" id="pbot"></div>
+          <div class="ctrls"><button class="btn" data-nav="first" title="Start">${icon('first')}</button><button class="btn" data-nav="prev" title="Previous (left arrow)">${icon('chevLeft')}</button><button class="btn" data-nav="next" title="Next (right arrow)">${icon('chevRight')}</button><button class="btn" data-nav="last" title="End">${icon('last')}</button><button class="btn" id="flip" title="Flip board">${icon('flip')}</button><button class="btn" id="showbest" title="Show the best move">${icon('bulb')}</button></div>
+          <svg class="graph" id="graph" viewBox="0 0 1000 100" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="side">
+          <div class="card" id="acc"></div>
+          <div class="card coach scroll" id="coach" style="flex:0 1 auto;max-height:52%"></div>
+          <div class="card panel-fill" style="padding:var(--s2)"><div class="moves scroll" id="moves" style="flex:1"></div></div>
+        </div>
+      </div>
+      <div id="after"></div>`);
+
+    let cur = 0, showBest = false, mode = 'review', done = false;
+    let retryQ = [], retryI = 0, rs = null;
+    const board = createBoard($('#board', root), { orientation: userColor === 'w' ? 'white' : 'black', onMove: onUserMove });
+    const flipped = () => board.orientation() === 'black';
+    const mine = () => plies.filter(p => p.color === userColor);
+
+    function players() {
+      const top = flipped() ? 'w' : 'b';
+      const clockAt = c => { for (let i = cur - 1; i >= 0; i--) if (plies[i].color === c) return plies[i].clock; return initial; };
+      const P = c => { const p = c === 'w' ? W : B; return `<span class="who"><i class="sw" style="background:${c === 'w' ? '#e8ebef' : '#2b2f35'}"></i><span>${esc(p.name)}</span><span class="muted" style="font-weight:500">${esc(p.rating)}</span></span>${clockAt(c) != null ? `<span class="clk">${fmtClock(clockAt(c))}</span>` : ''}`; };
+      $('#ptop', root).innerHTML = P(top); $('#pbot', root).innerHTML = P(opp(top));
+    }
+    function evalBar() {
+      const e = mode === 'guess' ? null : evals[cur]?.lines?.[0];
+      const bar = $('#ebar', root); const wp = e ? winPct(e) : 50;
+      bar.classList.toggle('flip', flipped());
+      bar.querySelector('.w').style.height = wp + '%';
+      bar.classList.toggle('neg', wp < 50);
+      bar.querySelector('span').textContent = e ? fmtScore(e).replace('+', '') : '';
+    }
+    function render() {
+      const p = plies[cur - 1];
+      const shapes = [];
+      if (showBest && mode !== 'guess' && evals[cur]?.lines?.[0]?.pv?.[0]) shapes.push(arrow(evals[cur].lines[0].pv[0], 'blue'));
+      if (p?.cls && mode === 'review' && ['inaccuracy', ...BAD].includes(p.cls) && evals[cur - 1]?.lines?.[0]) shapes.push(arrow(p.explanation?.better?.uci || evals[cur - 1].lines[0].pv[0], 'green'));
+      board.set({ fen: fens[cur], lastMove: p ? [p.from, p.to] : undefined, shapes });
+      players(); evalBar(); graph();
+      $$('.mv', root).forEach(el => el.classList.toggle('cur', +el.dataset.i === cur - 1));
+      scrollInto($('#moves', root), $(`.mv[data-i="${cur - 1}"]`, root));
+      coach();
+    }
+    function moveList() {
+      let s = '';
+      for (let i = 0; i < plies.length; i++) {
+        const p = plies[i];
+        if (p.color === 'w' || i === 0) s += `<span class="num">${Math.floor(i / 2) + 1}.</span>${p.color === 'b' ? '<span></span>' : ''}`;
+        const show = mode === 'review' && p.cls && !['excellent', 'good'].includes(p.cls) && (p.color === userColor || ['blunder', 'mistake', 'brilliant', 'great', 'miss'].includes(p.cls));
+        s += `<span class="mv" data-i="${i}"><span>${esc(p.san)}</span>${show ? badge(p.cls) : ''}</span>`;
+      }
+      $('#moves', root).innerHTML = s;
+      $$('.mv[data-i]', root).forEach(el => el.addEventListener('click', () => { if (mode === 'retry') return; cur = +el.dataset.i + 1; render(); }));
+    }
+    function graph() {
+      const g = $('#graph', root); const n = fens.length;
+      if (mode === 'guess') { g.innerHTML = ''; return; }
+      const x = i => (i / Math.max(1, n - 1)) * 1000;
+      const pts = []; for (let i = 0; i < n && evals[i]; i++) pts.push(`${x(i)},${100 - winPct(evals[i].lines?.[0])}`);
+      if (pts.length < 2) { g.innerHTML = `<line x1="0" y1="50" x2="1000" y2="50" stroke="#5f6772" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="4"/>`; return; }
+      const marks = plies.filter(p => p.color === userColor && BAD.includes(p.cls) && evals[p.i + 1])
+        .map(p => `<line x1="${x(p.i + 1)}" x2="${x(p.i + 1)}" y1="0" y2="100" stroke="${CLS[p.cls].color}" stroke-width="2" vector-effect="non-scaling-stroke" opacity=".8"/>`).join('');
+      g.innerHTML = `<path d="M0,100 L${pts.join(' L')} L${x(pts.length - 1)},100 Z" fill="#e8ebef"/>
+        <line x1="0" y1="50" x2="1000" y2="50" stroke="#5f6772" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="4"/>${marks}
+        <line x1="${x(cur)}" y1="0" x2="${x(cur)}" y2="100" stroke="#a5b4c8" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    }
+    $('#graph', root).addEventListener('click', e => { if (mode === 'retry') return; const r = e.currentTarget.getBoundingClientRect(); cur = Math.round(((e.clientX - r.left) / r.width) * (fens.length - 1)); render(); });
+    $$('[data-nav]', root).forEach(b => b.addEventListener('click', () => nav(b.dataset.nav)));
+    $('#flip', root).addEventListener('click', () => { board.flip(); render(); });
+    $('#showbest', root).addEventListener('click', e => { showBest = !showBest; e.currentTarget.classList.toggle('on', showBest); render(); });
+    function nav(d) {
+      if (mode === 'retry') return;
+      cur = d === 'first' ? 0 : d === 'prev' ? Math.max(0, cur - 1) : d === 'next' ? Math.min(plies.length, cur + 1) : plies.length;
+      render();
+    }
+    const onKey = e => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      const map = { ArrowLeft: 'prev', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', Home: 'first', End: 'last' };
+      if (map[e.key]) { e.preventDefault(); nav(map[e.key]); }
+    };
+    document.addEventListener('keydown', onKey); offs.push(() => document.removeEventListener('keydown', onKey));
+    moveList(); render();
+
+    // ── Accuracy card
+    function accCard(k, total, phase) {
+      const el = $('#acc', root);
+      const aMe = accuracy(plies, userColor), aOp = accuracy(plies, opp(userColor));
+      const cnt = c => mine().filter(p => p.cls === c).length;
+      const shown = ['brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+      el.innerHTML = `<div class="row between nw" style="gap:var(--s4)">
+          <div class="row nw" style="gap:var(--s5)"><div><div class="xs muted">You</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em">${done && aMe != null ? aMe.toFixed(1) : '<span class="faint">--</span>'}</div></div>
+          <div><div class="xs muted">Opponent</div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em;color:var(--muted)">${done && aOp != null ? aOp.toFixed(1) : '<span class="faint">--</span>'}</div></div></div>
+          <div class="row nw" style="gap:10px">${shown.filter(c => !done || cnt(c) || ['best', 'mistake', 'blunder'].includes(c)).map(c => `<span class="row nw" style="gap:4px" title="${CLS[c].label}">${badge(c)}<b class="small">${done || evals[fens.length - 1] ? cnt(c) : ''}</b></span>`).join('')}</div></div>
+        ${done ? '' : `<div style="margin-top:var(--s3)"><div class="row between xs muted" style="margin-bottom:6px"><span>${phase === 'deep' ? `Explaining your mistakes (${k + 1} of ${total})` : `Stockfish is checking move ${Math.ceil(k / 2)} of ${Math.ceil(plies.length / 2)}`}</span><span>${Math.round(prog(k, total, phase) * 100)}%</span></div><div class="progress"><div style="width:${prog(k, total, phase) * 100}%"></div></div></div>`}`;
+    }
+    const prog = (k, total, phase) => (phase === 'deep' ? 0.75 + 0.25 * (k / Math.max(1, total)) : 0.75 * (k / Math.max(1, total - 1)));
+
+    // ── Coach card
+    function coach() {
+      const el = $('#coach', root);
+      if (mode === 'retry') return;
+      if (mode === 'guess') {
+        el.style.setProperty('--c', 'var(--acc)');
+        el.innerHTML = `<div class="head">${icon('target')}<h3>Find the turning point</h3></div>
+          <p class="small">The engine is hidden. Step through the game with the arrow keys. Stop at the move where you think the game went wrong, then press the button.</p>
+          <p class="small muted" style="margin-top:var(--s2)">Now at: ${cur ? `move ${Math.ceil(cur / 2)}, ${esc(plies[cur - 1].san)}` : 'the start'}</p>
+          <div class="row" style="margin-top:var(--s3)"><button class="btn pri" id="pick" ${cur ? '' : 'disabled'}>This move</button><button class="btn ghost" id="skipguess">Show the engine</button></div>`;
+        $('#pick', el)?.addEventListener('click', () => revealGuess(cur - 1));
+        $('#skipguess', el).addEventListener('click', () => revealGuess(null));
+        return;
+      }
+      const p = plies[cur - 1];
+      if (!p) { el.style.setProperty('--c', 'var(--line2)'); el.innerHTML = `<div class="head">${icon('info')}<h3>Move explanations</h3></div><p class="small muted">Press the right arrow to step through the game, or click a move or the graph. Every move gets a verdict here, and your mistakes get a plain explanation with a better move.</p>`; return; }
+      const c = CLS[p.cls]; const ev = evals[cur]?.lines?.[0];
+      el.style.setProperty('--c', c?.color || 'var(--line2)');
+      const mineMove = p.color === userColor;
+      let s = `<div class="head">${p.cls ? badge(p.cls, true) : '<div class="spinner"></div>'}<h3>${Math.ceil(cur / 2)}${p.color === 'w' ? '.' : '...'} ${esc(p.san)} <span class="muted" style="font-weight:500">${c ? 'is ' + (['inaccuracy', 'excellent'].includes(p.cls) ? 'an ' : 'a ') + c.label.toLowerCase() : ''}</span></h3><span class="ev">${ev ? fmtScore(ev) : ''}</span></div>`;
+      const x = p.explanation;
+      if (x) {
+        s += `<p><b>${esc(x.headline)}</b></p>${x.why.length ? `<ul class="why">${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="stack sm" style="margin-top:var(--s3)">`;
+        if (x.better) s += `<div class="alt best"><div class="grow"><div class="k">Best move</div><b>${esc(x.better.san)}</b> <span class="small">${esc(x.better.desc)}</span></div></div>`;
+        if (x.practical && x.practical.uci !== x.better?.uci) s += `<div class="alt easy"><div class="grow"><div class="k">Easier to find, nearly as good</div><b>${esc(x.practical.san)}</b> <span class="small">${esc(x.practical.desc)}</span></div></div>`;
+        s += `</div>`;
+        if (x.tip) s += `<p class="small" style="margin-top:var(--s3)"><span class="muted">Habit:</span> ${esc(x.tip)}</p>`;
+        const links = lessonsFor(x.tags);
+        if (links.length) s += `<div class="row" style="margin-top:var(--s3)">${links.map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.label)}</a>`).join('')}</div>`;
+      } else if (p.book) s += `<p class="small">A known opening move${p.opening ? `: ${esc(p.opening)}` : ''}.</p>`;
+      else if (['best', 'excellent', 'good', 'great', 'brilliant'].includes(p.cls)) {
+        s += `<p class="small">${p.cls === 'brilliant' ? 'A strong sacrifice, and the only good move.' : p.cls === 'great' ? 'The only good move here. Well found.' : p.cls === 'best' ? 'The strongest move in the position.' : 'A solid move. Nothing was clearly better.'} ${esc(safeDescribe(p.fenBefore, p.uci))}</p>`;
+      } else if (p.cls && !mineMove) {
+        const best = evals[cur - 1]?.lines?.[0];
+        s += `<p class="small">Your opponent's move.${best?.pv?.[0] ? ` Best was <b>${esc(uciToSan(p.fenBefore, best.pv[0]))}</b>.` : ''}</p>`;
+        const nb = evals[cur]?.lines?.[0];
+        if (BAD.includes(p.cls) && nb?.pv?.[0]) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Your chance</div><b>${esc(uciToSan(p.fenAfter, nb.pv[0]))}</b> <span class="small">${esc(safeDescribe(p.fenAfter, nb.pv[0]))}</span></div></div>`;
+      } else if (p.cls === 'inaccuracy' && !x) s += `<p class="small muted">Explaining this move…</p>`;
+      else if (!p.cls) s += `<p class="small muted">Stockfish has not reached this move yet.</p>`;
+      el.innerHTML = s;
+    }
+    const safeDescribe = (f, u) => { try { return describeMove(f, u); } catch { return ''; } };
+
+    // ── Run the engine
+    accCard(0, fens.length, 'eval');
+    let lastPaint = 0;
+    await runAnalysis(G, {
+      id: game.id, alive: () => alive,
+      onStep: (k, total, phase) => {
+        if (Date.now() - lastPaint < 120 && k < total - 1) return; lastPaint = Date.now();
+        accCard(k, total, phase); graph();
+        if (phase === 'eval' && k === total - 1) moveList();
+        if (cur <= k + 1) { evalBar(); coach(); }
+      },
+      onExplained: p => { if (cur === p.i + 1) coach(); },
+    });
+    if (!alive) return;
+    done = true; moveList(); accCard();
+    const sum = saveSummary(G, { id: game.id, url: game.url, timeClass: game.tc, endTime: game.end });
+    takeaways(sum);
+    const firstBig = mine().find(p => BAD.includes(p.cls));
+    if (store.get('guessFirst', false)) startGuess(); else { cur = firstBig ? firstBig.i + 1 : cur; render(); }
+
+    // ── Takeaways
+    function takeaways(sum) {
+      const m = mine();
+      const firstBig = m.find(p => BAD.includes(p.cls));
+      const top = Object.entries(sum.tags).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const spent = m.filter(p => p.spent != null);
+      const avg = spent.length ? spent.reduce((a, p) => a + p.spent, 0) / spent.length : null;
+      const longest = spent.slice().sort((a, b) => b.spent - a.spent)[0];
+      const errs = m.filter(p => BAD.includes(p.cls));
+      const fastErr = errs.filter(p => p.spent != null && avg != null && p.spent < avg * 0.6).length;
+      const saved = store.get('analysed', {})[game.id];
+      const ph = sum.phase;
+      const meter = (label, v) => `<div class="meter"><div class="top"><span class="small muted">${label}</span><b>${v == null ? '<span class="faint" style="font-size:16px">no moves</span>' : v.toFixed(0)}</b></div><div class="bar"><div style="width:${v ?? 0}%;background:${v == null ? 'transparent' : v >= 85 ? 'var(--good)' : v >= 70 ? 'var(--acc)' : v >= 55 ? 'var(--warn)' : 'var(--bad)'}"></div></div></div>`;
+      html($('#after', root), `
+        <div class="sec-title"><h2>Takeaways</h2><span class="muted">What to remember from this game</span></div>
+        <div class="grid g3">
+          <div class="card stack"><div class="card-h" style="margin:0"><h3>Turning point</h3>${firstBig ? badge(firstBig.cls) : ''}</div>
+            ${firstBig ? `<p class="small">Your first real mistake was <b>move ${Math.ceil((firstBig.i + 1) / 2)}, ${esc(firstBig.san)}</b>. ${esc(firstBig.explanation?.headline || '')}</p><p class="small muted">Fix the first mistake, not the last one: the last one is often just a result of it.</p><div class="row" style="margin-top:auto"><button class="btn sm" data-jump="${firstBig.i + 1}">Show this move</button></div>` : `<p class="small">No mistakes or blunders in this game. Well played.</p>`}</div>
+          <div class="card stack"><div class="card-h" style="margin:0"><h3>Accuracy by phase</h3></div>${meter('Opening', ph.opening)}${meter('Middlegame', ph.middlegame)}${meter('Endgame', ph.endgame)}</div>
+          <div class="card stack"><div class="card-h" style="margin:0"><h3>Your clock</h3></div>
+            ${avg != null ? `<div class="kv"><span>Average per move</span><b class="mono">${avg.toFixed(1)}s</b></div><div class="kv"><span>Longest think</span><b class="mono">${longest ? `${longest.spent.toFixed(0)}s on ${Math.ceil((longest.i + 1) / 2)}. ${esc(longest.san)}` : '-'}</b></div><div class="kv"><span>Moves with under 10% time</span><b class="mono">${sum.lowTime}</b></div><div class="kv"><span>Mistakes played fast</span><b class="mono">${fastErr} of ${errs.length}</b></div>` : '<p class="small muted">No clock data in this game.</p>'}</div>
+        </div>
+        ${top.length ? `<div class="card" style="margin-top:var(--s3)"><div class="card-h"><h3>What cost you the most</h3><span class="xs muted">From the explanations above</span></div>
+          <div class="stack">${top.map(([t]) => `<div class="row nw between" style="align-items:flex-start;gap:var(--s4);padding:var(--s2) 0;border-top:1px solid var(--line)"><div class="grow"><div class="row nw"><span class="tag warn">${esc(TAGS[t]?.label || t)}</span><span class="xs muted">${plural(m.filter(p => p.explanation?.tags.includes(t)).length, 'move')}</span></div><p class="small" style="margin-top:6px">${esc(TAGS[t]?.tip || '')}</p></div><div class="row nw">${lessonsFor([t]).map(l => `<a class="btn sm" href="${l.href}">${icon(l.icon, 'sm')}${esc(l.short || l.label)}</a>`).join('')}</div></div>`).join('')}</div></div>` : ''}
+        <div class="grid g2" style="margin-top:var(--s3)">
+          <div class="card stack"><div class="card-h" style="margin:0"><h3>Practise your mistakes</h3></div><p class="small">Replay the positions where you went wrong and find a better move yourself. ${errs.length ? `${plural(errs.length, 'position')} from this game.` : ''} They are also saved in Puzzles, under My mistakes.</p>
+            <div class="row" style="margin-top:auto"><button class="btn pri" id="retry" ${errs.length ? '' : 'disabled'}>${icon('target', 'sm')}Start</button><button class="btn" id="guess">${icon('eye', 'sm')}Find the turning point</button>${tip('The engine verdicts are hidden. You step through the game and click the move where you think it went wrong, then see how close you were. Spotting your own mistakes is how reviewing makes you better.')}</div></div>
+          <div class="card stack"><div class="card-h" style="margin:0"><h3>Why did this game go this way?</h3>${tip('Your own verdict. It is saved with the game and shown on the Stats page, so you can see what keeps happening.')}</div>
+            <div class="row" id="reasons">${REASONS.map(r => `<button class="chip ${saved?.reasons?.includes(r) ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>
+        </div>`);
+      $$('[data-jump]', root).forEach(a => a.addEventListener('click', () => { cur = +a.dataset.jump; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+      $('#retry', root).onclick = () => { startRetry(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      $('#guess', root).onclick = () => { startGuess(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      $$('#reasons .chip', root).forEach(b => b.addEventListener('click', () => {
+        b.classList.toggle('on');
+        store.update('analysed', {}, all => { const g = all[game.id] || {}; g.reasons = $$('#reasons .chip.on', root).map(x => x.dataset.r); all[game.id] = g; return all; });
+      }));
+    }
+
+    // ── Guess mode
+    function startGuess() { mode = 'guess'; cur = 0; moveList(); render(); }
+    function revealGuess(i) {
+      mode = 'review'; moveList();
+      const fb = mine().find(p => BAD.includes(p.cls));
+      if (i !== null && fb) { const d = Math.abs(i - fb.i); toast(d === 0 ? 'Spot on. That was the first big mistake.' : d <= 4 ? `Close. The first big mistake was ${plural(Math.ceil(d / 2), 'move')} away.` : `Not quite. The first big mistake was move ${Math.ceil((fb.i + 1) / 2)}.`, 4000); }
+      else if (i !== null) toast('The engine found no big mistakes in this game.');
+      cur = fb ? fb.i + 1 : 0; render();
+    }
+
+    // ── Learn from your mistakes
+    function startRetry() {
+      retryQ = mine().filter(p => BAD.includes(p.cls) && G.deep[p.i]);
+      if (!retryQ.length) return toast('No mistakes to practise in this game.');
+      mode = 'retry'; retryI = 0; moveList(); showRetry();
+    }
+    function showRetry() {
+      const p = retryQ[retryI]; cur = p.i; rs = { p, tries: 0, solved: false };
+      board.set({ fen: p.fenBefore, interactive: p.color === 'w' ? 'white' : 'black', lastMove: cur ? [plies[cur - 1].from, plies[cur - 1].to] : undefined });
+      players(); evalBar(); graph();
+      const el = $('#coach', root); el.style.setProperty('--c', 'var(--acc)');
+      el.innerHTML = `<div class="head">${icon('target')}<h3>Find a better move</h3><span class="ev">${retryI + 1} of ${retryQ.length}</span></div>
+        <p class="small">In the game you played <b>${esc(p.san)}</b> here. ${esc(p.explanation?.headline || '')}</p>
+        <p class="small muted" style="margin-top:var(--s2)">First ask: what does my opponent threaten? Then look at your checks, captures and attacks.</p>
+        <div id="rfb" style="margin-top:var(--s3)"></div>
+        <div class="row" style="margin-top:var(--s3)"><button class="btn" id="rsol">Show solution</button><button class="btn ghost" id="rskip">Skip</button><span class="grow"></span><button class="btn ghost" id="rstop">Stop</button></div>`;
+      $('#rsol', el).onclick = solution; $('#rskip', el).onclick = nextRetry; $('#rstop', el).onclick = stopRetry;
+    }
+    const setNext = () => { const b = $('#rsol', root); b.className = 'btn pri'; b.innerHTML = `Next${icon('chevRight', 'sm')}`; b.onclick = nextRetry; };
+    function solution() {
+      const p = rs.p; const best = G.deep[p.i].d[0];
+      board.set({ fen: p.fenBefore, shapes: [arrow(best.pv[0], 'green')] });
+      $('#rfb', root).innerHTML = `<div class="alt best"><div class="grow"><div class="k">Best move</div><b>${esc(uciToSan(p.fenBefore, best.pv[0]))}</b> <span class="small">${esc(p.explanation?.better?.desc || '')}</span></div></div>`;
+      setNext();
+    }
+    function nextRetry() { retryI++; if (retryI >= retryQ.length) { stopRetry(); toast('Done. These positions come back in Puzzles, My mistakes.', 3500); } else showRetry(); }
+    function stopRetry() { mode = 'review'; cur = rs?.p ? rs.p.i + 1 : cur; moveList(); render(); }
+    async function onUserMove(mv, fenAfter) {
+      if (mode !== 'retry' || rs.solved) return;
+      const p = rs.p; const d = G.deep[p.i].d; const me = p.color;
+      const top = winFor(d[0], me);
+      const uci = mv.from + mv.to + (mv.promotion || '');
+      board.set({ fen: fenAfter, lastMove: [mv.from, mv.to] });
+      const fb = $('#rfb', root);
+      const reset = () => setTimeout(() => { if (mode === 'retry' && !rs.solved) board.set({ fen: p.fenBefore, interactive: me === 'w' ? 'white' : 'black' }); }, 900);
+      let good = d.find(l => l.pv[0] === uci && top - winFor(l, me) <= 5);
+      if (!good && uci === p.uci) { fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>That is the move you played in the game. Try something else.</span></div>`; return reset(); }
+      if (!good) {
+        fb.innerHTML = `<div class="fb"><div class="spinner"></div><span>Checking your move</span></div>`;
+        const r = await evalPosition(fenAfter, { depth: 14, multipv: 1, movetime: 2000 });
+        const w = r.terminal === 'mate' ? 100 : winFor(r.lines[0], me);
+        if (top - w <= 6) good = true;
+        else { const ans = r.lines[0]?.pv?.[0]; fb.innerHTML = `<div class="fb bad">${icon('x', 'sm')}<span>Not quite.${ans ? ` Your opponent would answer <b>${esc(uciToSan(fenAfter, ans))}</b>.` : ''} Try again.</span></div>`; return reset(); }
+      }
+      rs.solved = true;
+      fb.innerHTML = `<div class="fb ok">${icon('check', 'sm')}<span>${uci === d[0].pv[0] ? 'Best move.' : 'Good move, that works.'} ${esc(safeDescribe(p.fenBefore, uci))}</span></div>`;
+      setNext();
+    }
+  }
+  return () => { alive = false; offs.forEach(f => f()); };
+}

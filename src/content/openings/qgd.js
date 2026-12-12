@@ -1,0 +1,52 @@
+// Opening: Queen's Gambit Declined. Format: see CONTENT_GUIDE.md.
+export default {
+  "id": "qgd",
+  "name": "Queen's Gambit Declined",
+  "side": "black",
+  "vs": "1.d4",
+  "eco": "D30-D69",
+  "difficulty": "Medium",
+  "style": "Solid",
+  "explorer": [
+    "Queen's Gambit Declined"
+  ],
+  "why": "<p>The classic solid answer to the Queen's Gambit. Black keeps a strong pawn on d5, develops simply and has a known plan in every line.</p>",
+  "ideas": [
+    "Keep d5 strong with ...e6 and ...Nf6. Then ...Be7 and castle.",
+    "When you feel cramped, free the position by trading: ...dxc4, ...Nd5, or a pawn push ...c5 or ...e5.",
+    "Your c8 bishop is stuck behind the e6 pawn: free it with ...e5, or put it on b7 after ...b6.",
+    "Elephant Trap: if White grabs your d5 pawn while your knight is on d7, ...Nxd5 and ...Bb4+ win a piece."
+  ],
+  "lines": [
+    {
+      "name": "Orthodox 4.Bg5",
+      "idea": "The main line. Break the pin with ...Be7, castle, kick the bishop with ...h6, then trade pieces with ...Nd5. Your c8 bishop finally comes out to e6 or b7.",
+      "moves": "1. d4 {White takes the center with the queen's pawn, which the queen already protects.} d5 {Put your own pawn in the center and block White's pawn from moving forward.} 2. c4 {The Queen's Gambit. White offers a pawn to pull your d5 pawn away from the center.} e6 {Decline the offer: support d5 with a pawn so you keep a strong center. It does block your c8 bishop.} 3. Nc3 {White develops and adds a second attacker on d5.} Nf6 {Develop and defend d5 a second time, getting ready to castle.} 4. Bg5 {White pins your f6 knight to the queen: if the knight moves, the queen on d8 hangs.} Be7 {Break the pin by putting the bishop between knight and queen, and prepare to castle.} 5. e3 {White opens the f1 bishop and supports d4.} O-O {Castle. Your king is safe before anything happens in the center.} 6. Nf3 {White develops the last minor piece toward the center.} h6 {Ask the bishop to trade or retreat. It also gives your king an escape square.} 7. Bh4 {White keeps the bishop and the pin-like pressure on f6.} b6 {The Tartakower: this pawn move lets your problem bishop on c8 come out to b7.} 8. cxd5 {White trades pawns in the center.} Nxd5 {Take with the knight to offer trades. Trading frees your cramped position.} 9. Bxe7 {White trades bishops to ease the pressure on its d4 pawn.} Qxe7 {Recapture with the queen, which is now developed too.} 10. Nxd5 {White trades knights, hoping your d5 pawn becomes a target later.} exd5 {Take back with the pawn. Your d5 pawn is strong, and the c8 bishop now has a free path.} 11. Rc1 {White puts the rook on the open c-file to press on your c7 pawn.} Be6 {Develop and protect d5. Later the ...c5 push will free your game completely.}"
+    },
+    {
+      "name": "Exchange 4.cxd5",
+      "idea": "In the Exchange Variation your c8 bishop is free. Build a solid wall with ...c6, castle, and bring the knight via f8 to g6 to guard your king.",
+      "moves": "1. d4 {White takes the center with the queen's pawn, which the queen already protects.} d5 {Put your own pawn in the center and block White's pawn from moving forward.} 2. c4 {The Queen's Gambit. White offers a pawn to pull your d5 pawn away from the center.} e6 {Decline the offer: support d5 with a pawn so you keep a strong center. It does block your c8 bishop.} 3. Nc3 {White develops and adds a second attacker on d5.} Nf6 {Develop and defend d5 a second time, getting ready to castle.} 4. cxd5 {The Exchange Variation. White trades in the center to fix your pawns in place.} exd5 {Take back with the pawn. This opens the path for your c8 bishop, so your problem piece is free.} 5. Bg5 {White pins your f6 knight to the queen: if the knight moves, the queen on d8 hangs.} Be7 {Break the pin by putting the bishop between knight and queen.} 6. e3 {White opens the f1 bishop and supports d4.} c6 {Support d5 with a pawn. This structure is very hard for White to break.} 7. Bd3 {White aims the bishop at your kingside, especially the h7 pawn.} Nbd7 {Develop the knight, which will later travel to f8 and g6.} 8. Qc2 {White lines up queen and bishop at h7.} O-O {Castle. The f6 knight defends h7, so the line-up is not dangerous yet.} 9. Nf3 {White develops the last knight toward the center.} Re8 {Rook to the e-file, and make room on f8 for the knight.} 10. O-O {White castles too, and the middlegame starts.} Nf8 {The knight heads to g6 or e6 to guard your king. Plan ...Ne4 and play on the kingside.}"
+    },
+    {
+      "name": "Trap: Elephant Trap",
+      "idea": "A trap to know. With your knight on d7, White's Nxd5 looks like it wins a pawn, but ...Nxd5 and ...Bb4+ win a full piece.",
+      "moves": "1. d4 {White takes the center with the queen's pawn, which the queen already protects.} d5 {Put your own pawn in the center and block White's pawn from moving forward.} 2. c4 {The Queen's Gambit. White offers a pawn to pull your d5 pawn away from the center.} e6 {Decline the offer: support d5 with a pawn so you keep a strong center. It does block your c8 bishop.} 3. Nc3 {White develops and adds a second attacker on d5.} Nf6 {Develop and defend d5 a second time, getting ready to castle.} 4. Bg5 {White pins your f6 knight to the queen: if the knight moves, the queen on d8 hangs.} Nbd7 {Set the trap. It looks like d5 now hangs because the f6 knight is pinned. It does not.} 5. cxd5 {White trades pawns in the center.} exd5 {Take back with the pawn. Now White may grab d5.} 6. Nxd5? {A mistake. White grabs d5, thinking your f6 knight is pinned and cannot take back.} Nxd5 {Take the knight! Yes, you let White take your queen for now.} 7. Bxd8 {White grabs the queen and thinks it has won.} Bb4+ {Check! White's only way to block is to put the queen on d2.} 8. Qd2 {White has to block with the queen.} Bxd2+ {Take the queen with check. Now count the pieces.} 9. Kxd2 {White takes back the bishop with the king.} Kxd8 {Take the bishop. You are a full piece up for one pawn.}"
+    },
+    {
+      "name": "Catalan-ish 3.Nf3 / g3",
+      "idea": "When White plays g3 to put a bishop on g2, take the c4 pawn, trade bishops with a check on b4 and try to hold the extra pawn with ...c6 and ...b5.",
+      "moves": "1. d4 {White takes the center with the queen's pawn, which the queen already protects.} d5 {Put your own pawn in the center and block White's pawn from moving forward.} 2. c4 {The Queen's Gambit. White offers a pawn to pull your d5 pawn away from the center.} e6 {Decline the offer: support d5 with a pawn so you keep a strong center. It does block your c8 bishop.} 3. Nf3 {White develops and keeps its options open.} Nf6 {Develop and defend d5 a second time, getting ready to castle.} 4. g3 {White prepares Bg2, aiming the bishop down the long diagonal at your queenside.} dxc4 {Take the pawn. White will need time to win it back.} 5. Bg2 {White develops the bishop, which now aims at b7 and your queenside.} Bb4+ {Check, so you can trade off a piece and gain time.} 6. Bd2 {White blocks the check with the bishop.} a5 {Protect your bishop with a pawn, so it is safe on b4.} 7. Qc2 {White wants to win back c4 with the queen.} Bxd2+ {Trade bishops with check before White can take on c4.} 8. Qxd2 {White recaptures with the queen and still eyes your c4 pawn.} c6 {Prepare ...b5 so you can hold the c4 pawn.} 9. a4 {White attacks the b5 square to break up your pawns.} b5 {Hold the extra pawn for now. White has some pressure, but you are a pawn up.}"
+    },
+    {
+      "name": "vs 4.e3 (slow)",
+      "idea": "When White plays the quiet e3 and blocks its own bishop, hit the center at once with ...c5 and develop easily. Equal and simple.",
+      "moves": "1. d4 {White takes the center with the queen's pawn, which the queen already protects.} d5 {Put your own pawn in the center and block White's pawn from moving forward.} 2. c4 {The Queen's Gambit. White offers a pawn to pull your d5 pawn away from the center.} e6 {Decline the offer: support d5 with a pawn so you keep a strong center. It does block your c8 bishop.} 3. Nc3 {White develops and adds a second attacker on d5.} Nf6 {Develop and defend d5 a second time, getting ready to castle.} 4. e3 {A quiet move. White protects d4 but shuts in its own c1 bishop.} c5 {Hit the center while White is slow.} 5. Nf3 {White develops the knight and guards d4.} Nc6 {Develop and add a third attacker on d4.} 6. a3 {White prepares b4 to grab space on the queenside.} a6 {Copy White. It stops Nb5 or Bb5 and prepares your own ...b5.} 7. dxc5 {White takes on c5, hoping to gain time by chasing your bishop.} Bxc5 {Recapture and develop the bishop at the same time.} 8. b4 {White kicks the bishop with the pawn and gains space.} Ba7 {The bishop retreats to a7, still aiming at f2.} 9. Bb2 {White puts the bishop on the long diagonal toward your king.} O-O {Castle. Easy, equal play for Black.}"
+    },
+    {
+      "name": "vs 4.Bf4 (London-style QGD)",
+      "idea": "Against Bf4, castle and strike with ...c5. After ...Qa5 pins the c3 knight, prepare ...e5 to free your c8 bishop.",
+      "moves": "1. d4 {White takes the center with the queen's pawn, which the queen already protects.} d5 {Put your own pawn in the center and block White's pawn from moving forward.} 2. c4 {The Queen's Gambit. White offers a pawn to pull your d5 pawn away from the center.} e6 {Decline the offer: support d5 with a pawn so you keep a strong center. It does block your c8 bishop.} 3. Nc3 {White develops and adds a second attacker on d5.} Nf6 {Develop and defend d5 a second time, getting ready to castle.} 4. Bf4 {White puts the bishop on an active square outside the pawn chain.} Be7 {Develop the bishop and prepare to castle your king.} 5. e3 {White opens the f1 bishop and supports d4.} O-O {Castle. Your king is safe before the center opens.} 6. Nf3 {White develops the last knight toward the center.} c5 {The standard reply to Bf4: hit d4 with a pawn.} 7. dxc5 {White takes on c5 to open the position.} Bxc5 {Recapture and develop the bishop at the same time.} 8. Qc2 {White develops the queen, eyeing your h7 pawn and the c-file.} Nc6 {Develop the last knight toward the center.} 9. a3 {White prevents ...Bb4 and prepares b4 to kick your bishop.} Qa5 {Pin the c3 knight to the king: it cannot move while your queen stares at e1.} 10. Rd1 {White puts the rook opposite your d5 pawn.} Re8 {Prepare ...e5, which frees your c8 bishop. Black is active and equal.}"
+    }
+  ]
+};

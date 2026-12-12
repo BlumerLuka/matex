@@ -1,101 +1,98 @@
-import { $, $$, esc, html } from '../ui.js';
-import { allGames } from '../lib/chesscom.js';
-import { store, getUser, setUser } from '../lib/store.js';
-import { TAGS } from '../lib/explain.js';
-import { lessonsFor } from '../lib/lessons.js';
+// Games: your chess.com games in a chess.com-style list. Click a game to analyse it.
+import { $, $$, esc, html, icon, tcIcon, seg, bindSegs, empty, fmtDate, toast } from '../ui.js';
+import { archives, monthGames, gameRow, parseGameUrl } from '../lib/chesscom.js';
+import { store } from '../lib/store.js';
+import { username } from '../lib/profile.js';
 
-const DRAWS = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
-function openingOf(g) {
-  const slug = (g.eco || '').split('/').pop();
-  if (!slug) return 'Unknown';
-  const words = slug.split('-');
-  const stop = words.findIndex(w => /^(Defense|Opening|Game|Gambit|Attack|System|Variation)$/.test(w));
-  return (stop >= 0 ? words.slice(0, stop + 1) : words.slice(0, 3)).join(' ').replace(/\.\.\..*/, '');
-}
+export const rememberGame = r => { try { sessionStorage.setItem('g:' + r.id, JSON.stringify({ pgn: r.pgn, url: r.url, tc: r.tc, end: r.end })); } catch {} };
 
 export default function games(app) {
-  let tc = store.get('gamesTc', 'rapid+blitz');
-  let months = store.get('gamesMonths', 6);
-  html(app, `<h1>My games</h1>
-    <div class="row"><input type="text" id="u" value="${esc(getUser())}" placeholder="chess.com username" style="width:180px"/>
-      <select id="tc"><option value="rapid+blitz">Rapid + blitz</option><option value="rapid">Rapid</option><option value="blitz">Blitz</option><option value="bullet">Bullet</option><option value="all">All</option></select>
-      <select id="m"><option value="3">Last 3 months</option><option value="6">Last 6 months</option><option value="12">Last 12 months</option></select>
-      <button class="primary" id="go">Load</button><span id="st" class="muted small"></span></div>
-    <div id="out"></div><div id="an"></div>`);
-  $('#tc', app).value = tc; $('#m', app).value = months;
-  $('#go', app).addEventListener('click', load);
-  $('#tc', app).addEventListener('change', e => { tc = e.target.value; store.set('gamesTc', tc); load(); });
-  $('#m', app).addEventListener('change', e => { months = +e.target.value; store.set('gamesMonths', months); load(); });
-  analysedLog();
-  if (getUser()) load();
+  const user = username();
+  let tc = store.get('gl:tc', 'all'), res = 'all', favOnly = false;
+  let rows = [], arcs = [], nextArc = -1, loadingMore = false, alive = true;
+  html(app, `<div class="ph"><div><h1>Games</h1><p class="sub">Your chess.com games. Click a game to get the full analysis with explanations.</p></div>
+      <div class="actions"><button class="btn" id="bylink">${icon('search', 'sm')}Analyse a link</button></div></div>
+    <div class="card hidden" id="linkbox" style="margin-bottom:var(--s4)"><form class="row nw" id="linkform"><div class="input-wrap grow">${icon('search', 'sm')}<input class="input" id="link" placeholder="Paste a chess.com game link" autocomplete="off"/></div><button class="btn pri" type="submit">Analyse</button></form><div id="linkerr" class="small bad" style="margin-top:var(--s2)"></div></div>
+    <div id="body"></div>`);
+  $('#bylink', app).onclick = () => { $('#linkbox', app).classList.toggle('hidden'); $('#link', app).focus(); };
+  $('#linkform', app).onsubmit = e => {
+    e.preventDefault();
+    const p = parseGameUrl($('#link', app).value.trim());
+    if (!p) { $('#linkerr', app).textContent = 'That is not a chess.com game link. It looks like chess.com/game/live/123456789.'; return; }
+    location.hash = `#/game/${p.id}`;
+  };
+  const body = $('#body', app);
+  if (!user) {
+    html(body, `<div class="card">${empty('profile', 'Connect your chess.com account', 'Add your chess.com username in your profile. Your games, ratings and stats then show up everywhere.', '<a class="btn pri" href="#/profile">Go to profile</a>')}</div>`);
+    return;
+  }
+  html(body, `<div class="row between" style="margin-bottom:var(--s3)">
+      <div class="row">${seg('tc', [{ value: 'all', label: 'All' }, { value: 'rapid', label: 'Rapid', icon: 'rapid' }, { value: 'blitz', label: 'Blitz', icon: 'blitz' }, { value: 'bullet', label: 'Bullet', icon: 'bullet' }, { value: 'daily', label: 'Daily', icon: 'daily' }], tc)}
+      ${seg('res', [{ value: 'all', label: 'All results' }, { value: 'w', label: 'Won' }, { value: 'l', label: 'Lost' }, { value: 'd', label: 'Drawn' }], res)}
+      <button class="chip" id="fav">${icon('star', 'sm')}Favourites</button></div>
+      <span class="small muted" id="count"></span></div>
+    <div class="card flush" id="list"></div>
+    <div class="center" style="margin-top:var(--s4)" id="more"></div>`);
+  bindSegs(body, (k, v) => { if (k === 'tc') { tc = v; store.set('gl:tc', v); } else res = v; render(); });
+  $('#fav', body).onclick = e => { favOnly = !favOnly; e.currentTarget.classList.toggle('on', favOnly); render(); };
+  skeleton();
+  start();
 
-  async function load() {
-    const user = $('#u', app).value.trim(); if (!user) return;
-    setUser(user);
-    const out = $('#out', app); out.innerHTML = '';
+  function skeleton() {
+    $('#list', body).innerHTML = `<div class="loading" style="border-bottom:1px solid var(--line)"><div class="spinner"></div><span id="ltxt">Fetching your games from chess.com</span></div>` +
+      Array.from({ length: 7 }, () => `<div class="row nw" style="padding:14px 12px;border-bottom:1px solid var(--line);gap:16px"><div class="skel" style="width:20px;height:20px"></div><div class="stack sm grow"><div class="skel" style="width:40%;height:12px"></div><div class="skel" style="width:32%;height:12px"></div></div><div class="skel" style="width:56px;height:22px;border-radius:99px"></div><div class="skel hide-sm" style="width:60px;height:12px"></div></div>`).join('');
+  }
+  async function start() {
     try {
-      const all = await allGames(user, months, m => ($('#st', app).textContent = `Loading ${m}…`));
-      $('#st', app).textContent = '';
-      const lu = user.toLowerCase();
-      const gs = all.filter(g => tc === 'all' || tc.split('+').includes(g.time_class)).map(g => {
-        const w = g.white.username.toLowerCase() === lu; const me = w ? g.white : g.black;
-        const res = me.result === 'win' ? 1 : DRAWS.includes(me.result) ? 0.5 : 0;
-        const them = w ? g.black : g.white;
-        const how = res === 1 ? them.result : me.result;
-        return { g, color: w ? 'White' : 'Black', res, rating: me.rating, opp: them.rating, how, opening: openingOf(g), t: g.end_time, tc: g.time_class };
-      });
-      if (!gs.length) { out.innerHTML = '<div class="card" style="margin-top:1rem">No games in this period.</div>'; return; }
-      const score = a => Math.round((a.reduce((x, y) => x + y.res, 0) / a.length) * 100);
-      const W = a => a.filter(x => x.res === 1).length, D = a => a.filter(x => x.res === 0.5).length, L = a => a.filter(x => x.res === 0).length;
-      const bar = a => `<div class="barcell"><div class="w" style="flex:${W(a)}"></div><div class="d" style="flex:${D(a)}"></div><div class="l" style="flex:${L(a)}"></div></div>`;
-      // openings
-      const byOp = {};
-      for (const x of gs) { const k = x.color + '|' + x.opening; (byOp[k] = byOp[k] || []).push(x); }
-      const opRows = Object.entries(byOp).filter(([, a]) => a.length >= 3).sort((a, b) => b[1].length - a[1].length).slice(0, 16);
-      // how games end
-      const losses = gs.filter(x => x.res === 0); const wins = gs.filter(x => x.res === 1);
-      const cnt = (a, k) => a.filter(x => x.how === k).length;
-      const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0);
-      // rating chart
-      const series = {};
-      for (const x of [...gs].sort((a, b) => a.t - b.t)) (series[x.tc] = series[x.tc] || []).push([x.t, x.rating]);
-      const ts = gs.map(x => x.t), t0 = Math.min(...ts), t1 = Math.max(...ts);
-      const rs = gs.map(x => x.rating), r0 = Math.min(...rs, 2000) - 30, r1 = Math.max(...rs, 2000) + 30;
-      const X = t => ((t - t0) / Math.max(1, t1 - t0)) * 1000, Y = r => 220 - ((r - r0) / (r1 - r0)) * 220;
-      const colors = { rapid: '#81b64c', blitz: '#5c8bb0', bullet: '#e58f2a', daily: '#a88865' };
-      const chart = `<svg viewBox="0 0 1000 230" style="width:100%;height:230px;background:var(--panel2);border-radius:8px">
-        <line x1="0" x2="1000" y1="${Y(2000)}" y2="${Y(2000)}" stroke="#f7c045" stroke-dasharray="6" /><text x="6" y="${Y(2000) - 5}" fill="#f7c045" font-size="13">2000</text>
-        ${Object.entries(series).map(([k, pts]) => `<polyline fill="none" stroke="${colors[k] || '#ccc'}" stroke-width="2" points="${pts.map(([t, r]) => `${X(t)},${Y(r)}`).join(' ')}"/>`).join('')}</svg>
-        <div class="row small">${Object.keys(series).map(k => `<span style="color:${colors[k]}">● ${k} (now ${series[k][series[k].length - 1][1]})</span>`).join('')}</div>`;
-      out.innerHTML = `
-        <div class="card" style="margin-top:1rem"><h2 style="margin-top:0">${gs.length} games · score ${score(gs)}% (${W(gs)}W ${D(gs)}D ${L(gs)}L)</h2>${chart}</div>
-        <div class="grid" style="margin-top:1rem;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">
-          <div class="card"><h3 style="margin-top:0">By colour</h3><table class="t"><tr><th></th><th>Games</th><th>Score</th><th></th></tr>
-            ${['White', 'Black'].map(c => { const a = gs.filter(x => x.color === c); return a.length ? `<tr><td>${c}</td><td>${a.length}</td><td>${score(a)}%</td><td>${bar(a)}</td></tr>` : ''; }).join('')}</table>
-            <h3>How your games end</h3><table class="t">
-            <tr><td>Losses on time</td><td>${pct(cnt(losses, 'timeout'), losses.length)}% of losses</td></tr>
-            <tr><td>Losses by checkmate</td><td>${pct(cnt(losses, 'checkmated'), losses.length)}% of losses</td></tr>
-            <tr><td>Losses by resigning</td><td>${pct(cnt(losses, 'resigned'), losses.length)}% of losses</td></tr>
-            <tr><td>Wins on time</td><td>${pct(cnt(wins, 'timeout'), wins.length)}% of wins</td></tr></table>
-            <p class="small muted">${pct(cnt(losses, 'timeout'), losses.length) >= 25 ? 'A lot of losses on time: practise time management (Lessons → How to think).' : ''}</p></div>
-          <div class="card"><h3 style="margin-top:0">Your openings (3+ games)</h3><table class="t"><tr><th>Opening</th><th>As</th><th>Games</th><th>Score</th><th></th></tr>
-            ${opRows.map(([k, a]) => { const [c, op] = k.split('|'); return `<tr><td>${esc(op)}</td><td>${c === 'White' ? '⚪' : '⚫'}</td><td>${a.length}</td><td style="color:${score(a) >= 55 ? 'var(--accent)' : score(a) < 45 ? '#ee6b55' : 'inherit'}">${score(a)}%</td><td>${bar(a)}</td></tr>`; }).join('')}</table>
-            <p class="small muted">Red rows are where an opening study pays off. <a href="#/openings">Go to Openings →</a></p></div>
-        </div>`;
-    } catch (e) { $('#st', app).textContent = ''; out.innerHTML = `<div class="feedback bad" style="margin-top:1rem">${esc(e.message)}</div>`; }
+      arcs = await archives(user);
+      if (!alive) return;
+      if (!arcs.length) { $('#list', body).innerHTML = empty('games', 'No games yet', `chess.com has no games for ${esc(user)}.`); return; }
+      nextArc = arcs.length - 1;
+      await loadMonth(); if (rows.length < 20 && nextArc >= 0) await loadMonth();
+      render();
+    } catch (e) {
+      $('#list', body).innerHTML = `<div class="fb bad" style="margin:var(--s3)">${icon('info', 'sm')}<span>${esc(e.message)} <a href="#/profile">Check your username</a>.</span></div>`;
+    }
   }
-
-  function analysedLog() {
-    const an = Object.entries(store.get('analysed', {})).filter(([, x]) => x.acc !== undefined).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
-    if (!an.length) { $('#an', app).innerHTML = `<div class="card" style="margin-top:1rem"><h2 style="margin-top:0">Your recurring mistakes</h2><p class="muted">Analyse a few games on the Analyse page. Every analysis adds to this list, so after 5-10 games you'll see what costs you the most.</p></div>`; return; }
-    const tags = {}, reasons = {};
-    for (const [, x] of an) { for (const [t, n] of Object.entries(x.tags || {})) tags[t] = (tags[t] || 0) + n; for (const r of x.reasons || []) reasons[r] = (reasons[r] || 0) + 1; }
-    const top = Object.entries(tags).sort((a, b) => b[1] - a[1]);
-    const avg = Math.round(an.reduce((s, [, x]) => s + x.acc, 0) / an.length);
-    $('#an', app).innerHTML = `<div class="card" style="margin-top:1rem"><h2 style="margin-top:0">Your recurring mistakes <span class="muted small">(${an.length} analysed games, average accuracy ${avg}%)</span></h2>
-      ${top.length ? `<table class="t"><tr><th>Problem</th><th>Weight</th><th>What to do</th></tr>${top.slice(0, 6).map(([t, n]) => `<tr><td><span class="tag">${esc(TAGS[t]?.label || t)}</span></td><td>${n % 1 ? n.toFixed(1) : n}</td><td class="small">${lessonsFor([t]).map(l => `<a href="${l.href}">${esc(l.label)}</a>`).join(' · ')}</td></tr>`).join('')}</table>` : ''}
-      ${Object.keys(reasons).length ? `<p style="margin-top:1rem"><b>Your own verdicts:</b> ${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([r, n]) => `<span class="tag">${esc(r)} × ${n}</span>`).join('')}</p>` : ''}
-      <h3>Analysed games</h3><table class="t"><tr><th>Date</th><th>Vs</th><th>Result</th><th>Accuracy</th><th>Blunders / mistakes</th><th></th></tr>
-      ${an.slice(0, 30).map(([id, x]) => `<tr><td>${esc(x.date || '')}</td><td>${x.color === 'w' ? '⚪' : '⚫'} ${esc(x.opp || '')}</td><td>${esc(x.result || '')}</td><td>${x.acc}%</td><td>${x.counts?.blunder ?? 0} / ${x.counts?.mistake ?? 0}</td><td><a href="#/analyse/${esc(id)}">open</a></td></tr>`).join('')}</table></div>`;
+  async function loadMonth() {
+    if (nextArc < 0) return;
+    const a = arcs[nextArc--];
+    const t = $('#ltxt', body); if (t) t.textContent = `Fetching ${fmtDate(a.split('/').slice(-2).join('-') + '-01', { month: 'long', year: 'numeric' })} from chess.com`;
+    const gs = (await monthGames(a)).filter(g => g.rules === 'chess').map(g => gameRow(g, user)).reverse();
+    rows.push(...gs);
   }
+  function render() {
+    const favs = store.get('favs', {}), an = store.get('analysed', {});
+    const list = rows.filter(r => (tc === 'all' || r.tc === tc) && (res === 'all' || r.res === res) && (!favOnly || favs[r.id]));
+    $('#count', body).textContent = `${list.length} games${nextArc >= 0 ? ' loaded' : ''}`;
+    if (!list.length) $('#list', body).innerHTML = empty('games', 'No games match', favOnly ? 'Star a game to keep it in Favourites.' : 'Try another filter or load older games.');
+    else $('#list', body).innerHTML = `<table class="glist"><thead><tr><th></th><th>Players</th><th>Result</th><th>Accuracy ${''}</th><th class="hide-sm">Moves</th><th class="hide-sm">Date</th><th></th></tr></thead><tbody>${list.map(r => rowHtml(r, favs, an)).join('')}</tbody></table>`;
+    $$('tbody tr', body).forEach(tr => tr.addEventListener('click', e => {
+      const r = rows.find(x => x.id === tr.dataset.id);
+      if (e.target.closest('.star')) { e.stopPropagation(); store.update('favs', {}, f => { if (f[r.id]) delete f[r.id]; else f[r.id] = Date.now(); return f; }); render(); return; }
+      rememberGame(r); location.hash = `#/game/${r.id}`;
+    }));
+    $('#more', body).innerHTML = nextArc >= 0 ? `<button class="btn" id="older">Load older games</button>` : rows.length ? '<span class="small faint">That is all your games.</span>' : '';
+    const older = $('#older', body);
+    if (older) older.onclick = async () => {
+      if (loadingMore) return; loadingMore = true; older.innerHTML = '<div class="spinner"></div>Loading';
+      try { await loadMonth(); } catch (e) { toast(e.message); }
+      loadingMore = false; render();
+    };
+  }
+  function rowHtml(r, favs, an) {
+    const a = an[r.id];
+    const accW = a?.accW ?? r.accW, accB = a?.accB ?? r.accB;
+    const me = r.meW ? accW : accB, op = r.meW ? accB : accW;
+    const pl = (p, white, isMe) => `<div><i style="background:${white ? '#e8ebef' : '#2b2f35'};border:1px solid var(--line2)"></i>${isMe ? `<b>${esc(p.name)}</b>` : esc(p.name)} <em>(${p.rating})</em></div>`;
+    const resLabel = { w: 'Won', l: 'Lost', d: 'Draw' }[r.res];
+    return `<tr data-id="${r.id}"><td class="tc" title="${esc(r.tc)}">${tcIcon(r.tc)}</td>
+      <td><div class="pl">${pl(r.white, true, r.meW)}${pl(r.black, false, !r.meW)}</div></td>
+      <td><span class="res ${r.res}">${resLabel}</span></td>
+      <td>${me != null ? `<div class="acc"><div class="me">${(+me).toFixed(1)}</div><div class="op">${op != null ? (+op).toFixed(1) : ''}</div></div>` : `<span class="btn pri sm">${icon('analyse', 'sm')}Analyse</span>`}</td>
+      <td class="hide-sm mono muted">${r.moves}</td>
+      <td class="hide-sm muted nowrap">${fmtDate(r.end, { day: 'numeric', month: 'short', ...(new Date(r.end).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}</td>
+      <td class="r"><button class="star ${favs[r.id] ? 'on' : ''}" title="Favourite">${icon('star', 'sm')}</button></td></tr>`;
+  }
+  return () => { alive = false; };
 }

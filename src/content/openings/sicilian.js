@@ -1,0 +1,68 @@
+// Opening: Sicilian Defense: Accelerated Dragon. Format: see CONTENT_GUIDE.md.
+export default {
+  "id": "sicilian",
+  "name": "Sicilian Defense: Accelerated Dragon",
+  "side": "black",
+  "vs": "1.e4",
+  "eco": "B27-B39",
+  "difficulty": "Medium",
+  "style": "Dynamic",
+  "explorer": [
+    "Sicilian Defense: Accelerated Dragon",
+    "Sicilian Defense: Hyperaccelerated Dragon",
+    "Sicilian Defense: Alapin Variation",
+    "Sicilian Defense: Smith-Morra Gambit",
+    "Sicilian Defense: Closed",
+    "Sicilian Defense: Grand Prix Attack"
+  ],
+  "why": "<p>A fighting Sicilian with a clear, repeatable setup: ...c5, ...Nc6, ...g6, ...Bg7. Compared to the normal Dragon, Black skips ...d6 so ...d5 can come in one move, and the dangerous Yugoslav Attack is less scary.</p>",
+  "ideas": [
+    "The g7 bishop is your best piece. It looks down the long diagonal all the way to b2 and a1.",
+    "Push ...d5 in one move when White is slow. It frees your pieces and opens the center.",
+    "Trade knights on d4, then play ...Be6 or ...b5 on the queenside.",
+    "If White plays c4 (the Maroczy Bind: pawns on c4 and e4 that squeeze d5), play ...d6, ...Be6, ...Qa5 and a rook to c8.",
+    "Against other second moves (2.c3, 2.Nc3, 2.d4 with 3.c3) use the same ...g6 and ...Bg7 ideas or the simple answers here."
+  ],
+  "lines": [
+    {
+      "name": "Open main line 5.Nc3",
+      "idea": "The main line. Put your bishop on g7, castle, trade knights on d4, then push your queenside pawns with ...b5, ...a5 and ...a4 while White goes for your king.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side. Later you trade this pawn for White's d-pawn.} 2. Nf3 {White develops and prepares d4 to open the center.} 2... Nc6 {Develop the knight. It watches d4 and e5.} 3. d4 {White opens the center to use the lead in development.} 3... cxd4 {Take. You swap a side pawn for White's center pawn and keep two center pawns.} 4. Nxd4 {White recaptures with the knight, which now stands in the center.} 4... g6 {Make room for the bishop on g7. You skip ...d6 so ...d5 can come in one move later.} 5. Nc3 {White develops and gets more control of d5.} 5... Bg7 {The bishop now looks down the long diagonal and presses on d4.} 6. Be3 {White defends the d4 knight and prepares Qd2.} 6... Nf6 {Develop the knight and get ready to castle.} 7. Bc4 {White aims the bishop at f7 and stops your ...d5 push.} 7... O-O {Castle. Your king is safe behind the g7 bishop.} 8. Bb3 {White moves the bishop off c4, where a ...Nxe4 and ...d5 trick was possible.} 8... d6 {Now ...d5 is not possible, so play ...d6 and open the way for the c8 bishop.} 9. f3 {White guards e4 and prepares to push the g and h pawns at your king.} 9... Bd7 {Develop the last minor piece and connect your rooks.} 10. Qd2 {White connects and gets ready to castle queenside and attack.} 10... Nxd4 {Trade knights. This pulls the bishop to d4 and clears the way for ...b5.} 11. Bxd4 {White recaptures and offers to trade dark-squared bishops.} 11... b5 {Grab space on the queenside. Next ...a5 and ...a4 chase the b3 bishop.}"
+    },
+    {
+      "name": "Maroczy Bind 5.c4",
+      "idea": "White squeezes you with pawns on c4 and e4. Do not panic: trade a pair of knights, set up ...d6, ...Be6, ...Qa5 and ...Rfc8, and aim at the c4 pawn.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. Nf3 {White develops and prepares d4 to open the center.} 2... Nc6 {Develop the knight. It watches d4 and e5.} 3. d4 {White opens the center to use the lead in development.} 3... cxd4 {Take. You swap a side pawn for White's center pawn.} 4. Nxd4 {White recaptures with the knight, which now stands in the center.} 4... g6 {Make room for the bishop on g7, where it will press on the center.} 5. c4 {The Maroczy Bind: pawns on c4 and e4 grab d5 and squeeze your position.} 5... Nf6 {Develop and attack the e4 pawn.} 6. Nc3 {White develops the knight and adds a defender to e4.} 6... d6 {Hold e5 and open the c8 bishop. ...d5 is too hard now, so build a solid wall.} 7. Be2 {White develops and gets ready to castle.} 7... Nxd4 {Trade knights. With less space, fewer pieces makes your life easier.} 8. Qxd4 {White recaptures with the queen, which now stands in the center.} 8... Bg7 {The bishop lines up with the d4 queen behind your f6 knight. If the knight moves, the queen is attacked.} 9. Be3 {White develops and protects the queen, so a knight jump cannot win it.} 9... O-O {Castle. Your king is safe behind the g7 bishop.} 10. Qd2 {White moves the queen off the long diagonal of your bishop.} 10... Be6 {Develop the bishop and attack the c4 pawn.} 11. O-O {White castles to get the king safe.} 11... Qa5 {The queen joins the queenside, eyeing the c3 knight and the a2 pawn.} 12. Rac1 {White puts a rook on the c-file to protect the c3 knight.} 12... Rfc8 {Your rook comes to the c-file too, pointing at c4 and c3.} 13. b3 {White defends c4 with a pawn.} 13... a6 {Plan ...b5 or ...Nd7-c5. Black is solid.}"
+    },
+    {
+      "name": "Fork trick: 7.Bc4 O-O 8.O-O Nxe4",
+      "idea": "If White castles with the bishop still on c4, take on e4 and then fork the bishop and knight with ...d5. You win the piece back and free your game.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. Nf3 {White develops and prepares d4 to open the center.} 2... Nc6 {Develop the knight. It watches d4 and e5.} 3. d4 {White opens the center to use the lead in development.} 3... cxd4 {Take. You swap a side pawn for White's center pawn.} 4. Nxd4 {White recaptures with the knight, which now stands in the center.} 4... g6 {Make room for the bishop on g7. You skip ...d6 so ...d5 can come in one move.} 5. Nc3 {White develops and gets more control of d5.} 5... Bg7 {The bishop now looks down the long diagonal and presses on d4.} 6. Be3 {White defends the d4 knight and prepares Qd2.} 6... Nf6 {Develop the knight and attack the e4 pawn.} 7. Bc4 {White aims the bishop at f7 and tries to stop ...d5.} 7... O-O {Castle. Your king is safe behind the g7 bishop.} 8. O-O {Natural, but it allows a well-known trick.} 8... Nxe4 {The fork trick: give the knight for a pawn for a moment.} 9. Nxe4 {White takes the knight. Now White is a piece up, but only briefly.} 9... d5 {Fork: the pawn hits the c4 bishop and the e4 knight.} 10. Nxc6 {White trades off the d4 knight first, because your g7 bishop and c6 knight both attack it.} 10... bxc6 {Take back toward the center. Both of White's pieces are still attacked.} 11. Bd3 {White saves the bishop, but the e4 knight will fall.} 11... dxe4 {Win the piece back. Material is level again.} 12. Bxe4 {White takes the pawn back with the bishop.} 12... Qc7 {Black has freed the game, has the bishop pair and is fully equal.}"
+    },
+    {
+      "name": "Alapin 2.c3",
+      "idea": "White wants a big pawn center with c3 and d4. Attack e4 at once with ...Nf6, put the knight on d5, then hit the e5 pawn with ...d6. White ends up with a lonely d-pawn.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. c3 {White wants d4 next, so it can take back with a pawn and keep two pawns in the center.} 2... Nf6 {Hit e4 at once, before White gets d4 in.} 3. e5 {White pushes and kicks your knight away.} 3... Nd5 {The knight jumps to a strong central square that no White pawn can attack.} 4. d4 {White builds the center and attacks your c5 pawn.} 4... cxd4 {Trade to break up White's center.} 5. Nf3 {White develops first and plans to take back on d4 with the pawn.} 5... Nc6 {Develop the knight and attack the e5 pawn.} 6. cxd4 {White recaptures and has two pawns in the center.} 6... d6 {Challenge e5. You want to trade it off and open lines for your pieces.} 7. Bc4 {White develops the bishop and attacks your d5 knight.} 7... Nb6 {Step back and attack the bishop at the same time.} 8. Bb5 {White pins your c6 knight to your king, so it cannot leave.} 8... dxe5 {Take the e5 pawn. Your queen now looks at d4 down the open file.} 9. Nxe5 {White recaptures and the knight attacks your pinned c6 knight.} 9... Bd7 {Break the pin and offer to trade pieces.} 10. Nxd7 {White trades the knight for your bishop.} 10... Qxd7 {Black is fine. White's d-pawn has no pawn neighbours, so it is weak and hard to defend.}"
+    },
+    {
+      "name": "Smith-Morra 2.d4 cxd4 3.c3",
+      "idea": "White offers a pawn for fast development. Do not get greedy: play ...Nf6 and steer into the same calm structure as the Alapin, where White has a lonely d-pawn.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. d4 {White opens the center right away and hopes for a gambit.} 2... cxd4 {Take the pawn. You keep two center pawns.} 3. c3 {White offers a pawn to get fast development and open lines.} 3... Nf6 {Decline calmly: attack e4 and go into the Alapin.} 4. e5 {White pushes and kicks your knight away.} 4... Nd5 {The knight jumps to a strong central square.} 5. Nf3 {White develops and plans to take back on d4 later.} 5... Nc6 {Develop the knight and attack the e5 pawn.} 6. cxd4 {White recaptures, so there is no gambit any more.} 6... d6 {Challenge e5 to open lines for your pieces.} 7. Bc4 {White develops the bishop and attacks your d5 knight.} 7... Nb6 {Step back and attack the bishop at the same time.} 8. Bb5 {White pins your c6 knight to your king.} 8... dxe5 {Take the e5 pawn. Your queen now looks at d4.} 9. Nxe5 {White recaptures and attacks your pinned c6 knight.} 9... Bd7 {Break the pin and offer to trade pieces.} 10. Nxd7 {White trades the knight for your bishop.} 10... Qxd7 {Same structure as the Alapin. Black has no gambit to face.}"
+    },
+    {
+      "name": "Grand Prix 2.Nc3 3.f4",
+      "idea": "White wants a fast kingside attack with f4 and Bc4. Put the bishop on g7, blunt the c4 bishop with ...e6, and castle. You get easy play on the open d-file.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. Nc3 {White develops and keeps the f-pawn free to push to f4.} 2... Nc6 {Develop the knight. It watches d4 and e5.} 3. f4 {White prepares a kingside attack with the f-pawn.} 3... g6 {Make room for the bishop on g7, where it guards your king.} 4. Nf3 {White develops and gets ready to castle.} 4... Bg7 {The bishop sits on the long diagonal and presses on d4 and b2.} 5. Bc4 {White aims the bishop at f7, next to your king.} 5... e6 {Blunt the c4 bishop. Now its attack on f7 is blocked by your pawn.} 6. f5 {White pushes again to open lines toward your king.} 6... Nge7 {Develop and add a defender to the f5 and g6 squares.} 7. fxe6 {White trades on e6 to open the f-file.} 7... dxe6 {Take back toward the center. Your d-file opens for the queen and rooks.} 8. d3 {White opens the c1 bishop and guards e4.} 8... O-O {Solid. Black has easy play on the d-file.}"
+    },
+    {
+      "name": "Closed Sicilian 2.Nc3 3.g3",
+      "idea": "White keeps the center closed and attacks your king later with f4 and f5. Mirror the setup with ...g6 and ...Bg7, castle, then attack on the queenside with ...Rb8 and ...b5.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. Nc3 {White develops and keeps the center closed for now.} 2... Nc6 {Develop the knight. It watches d4 and e5.} 3. g3 {White prepares Bg2: the bishop on the long diagonal from h1 to a8.} 3... g6 {Same idea for you: make room for the bishop on g7.} 4. Bg2 {White's bishop now points at your queenside.} 4... Bg7 {Your bishop points at White's queenside and b2.} 5. d3 {White builds a solid center and opens the c1 bishop.} 5... d6 {Control e5 and open the way for your c8 bishop.} 6. f4 {White gets ready to push f5 and attack your king.} 6... e6 {Stop f5 for now and make room for your knight on e7.} 7. Nf3 {White develops and gets ready to castle.} 7... Nge7 {The knight goes to e7 so the g7 bishop stays open and f5 stays covered.} 8. O-O {White castles to get the king safe.} 8... O-O {Plan ...Rb8 and ...b5 on the queenside. White attacks on the kingside.}"
+    },
+    {
+      "name": "Rossolimo 3.Bb5",
+      "idea": "White attacks the c6 knight with the bishop. Stick to the plan: ...g6, ...Bg7, ...Nf6, castle, then hit the e5 pawn with ...d6.",
+      "moves": "1. e4 {White grabs the center and opens lines for the queen and the f1 bishop.} 1... c5 {Fight for d4 from the side, keeping the game unbalanced.} 2. Nf3 {White develops and prepares d4 to open the center.} 2... Nc6 {Develop the knight. It watches d4 and e5.} 3. Bb5 {White attacks the c6 knight, which guards d4 and e5.} 3... g6 {Stick to your plan: make room for the bishop on g7.} 4. O-O {White castles to get the king safe.} 4... Bg7 {The bishop sits on the long diagonal and presses on the center.} 5. c3 {White prepares d4 with pawn support.} 5... Nf6 {Develop and attack the e4 pawn.} 6. e5 {White pushes and kicks your knight away.} 6... Nd5 {The knight jumps to a strong central square.} 7. d4 {White builds the center to support e5.} 7... cxd4 {Trade to break up White's center.} 8. cxd4 {White recaptures and keeps pawns on d4 and e5.} 8... O-O {Hit e5 next with ...d6. Black is fine.}"
+    }
+  ]
+};

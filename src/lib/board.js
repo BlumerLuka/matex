@@ -1,8 +1,8 @@
 import { Chessground } from 'chessground';
 import { Chess } from 'chess.js';
 import 'chessground/assets/chessground.base.css';
-import 'chessground/assets/chessground.brown.css';
 import 'chessground/assets/chessground.cburnett.css';
+import { profile } from './profile.js';
 
 export const colorOf = fen => (fen.split(' ')[1] === 'w' ? 'white' : 'black');
 
@@ -19,7 +19,7 @@ export function createBoard(el, { orientation = 'white', onMove } = {}) {
   const inner = document.createElement('div'); inner.className = 'cg-wrap-outer'; el.appendChild(inner);
   let fen = null;
   const cg = Chessground(inner, {
-    orientation, coordinates: true, animation: { duration: 180 },
+    orientation, coordinates: profile().coords, animation: { enabled: profile().animation, duration: 200 },
     highlight: { lastMove: true, check: true },
     movable: { free: false, color: undefined, showDests: true },
     premovable: { enabled: false },
@@ -36,11 +36,11 @@ export function createBoard(el, { orientation = 'white', onMove } = {}) {
     get fen() { return fen; },
     set({ fen: f, lastMove, orientation: o, interactive = false, shapes = [] }) {
       fen = f;
-      const c = new Chess(f);
+      let c = null; try { c = new Chess(f); } catch {}
       const turn = colorOf(f);
-      const can = interactive === true || interactive === turn || interactive === 'both';
+      const can = !!c && (interactive === true || interactive === turn || interactive === 'both');
       cg.set({
-        fen: f, turnColor: turn, lastMove, check: c.inCheck() ? turn : false,
+        fen: f, turnColor: turn, lastMove, check: c?.inCheck() ? turn : false,
         ...(o ? { orientation: o } : {}),
         movable: { color: can ? turn : undefined, dests: can ? dests(f) : new Map() },
         drawable: { autoShapes: shapes },
@@ -71,3 +71,4 @@ export function sanLine(fen, sans) {
   sans.forEach((s, i) => { if (white) out.push(`${n}. ${s}`); else { out.push(i === 0 ? `${n}... ${s}` : s); n++; } white = !white; });
   return out.join(' ');
 }
+export const PN_CLASS = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
