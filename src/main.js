@@ -33,23 +33,24 @@ function renderNav() {
   const p = profile();
   $('#nav').innerHTML = `<a class="brand" href="#/">${logo(28)}<span>${SITE_NAME}</span></a>
     <div class="links"><a href="#/" data-r="home" class="only-sm" title="Home">${icon('home')}<span>Home</span></a>${NAV.map(([r, label, ic]) => `<a href="#/${r}" data-r="${r}">${icon(ic)}<span>${label}</span></a>`).join('')}</div>
-    <button class="nav-hide" id="navhide" title="Hide the menu">${icon('chevLeft', 'sm')}<span>Hide menu</span></button>
     <a class="me" href="#/profile" data-r="profile" title="Profile"><span class="av">${p.avatar || p.chessAvatar ? `<img src="${esc(p.avatar || p.chessAvatar)}" alt=""/>` : icon('profile')}</span><span class="lbl">Profile</span></a>`;
   markNav();
-  $('#navhide').onclick = () => setNavHidden(true);
 }
 // The sidebar can be hidden for a full-width page; a small button brings it back.
 function setNavHidden(h) {
   store.set('navHidden', h);
   document.body.classList.toggle('nav-hidden', h);
+  const b = document.getElementById('navtoggle');
+  if (b) b.title = b.ariaLabel = h ? 'Show the menu' : 'Hide the menu';
 }
 {
+  // One toggle, always in the same top-left spot, whether the menu is open or hidden.
   const b = document.createElement('button');
-  b.className = 'nav-show'; b.id = 'navshow'; b.title = 'Show the menu';
-  b.innerHTML = `${logo(22)}${icon('chevRight', 'sm')}`;
-  b.onclick = () => setNavHidden(false);
+  b.className = 'nav-toggle'; b.id = 'navtoggle';
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>';
+  b.onclick = () => setNavHidden(!document.body.classList.contains('nav-hidden'));
   document.body.appendChild(b);
-  document.body.classList.toggle('nav-hidden', !!store.get('navHidden'));
+  setNavHidden(!!store.get('navHidden'));
 }
 function markNav() {
   const name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];

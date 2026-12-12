@@ -661,3 +661,19 @@ input[type=range] { accent-color: var(--acc); width: 100%; }
   .nav-hide { justify-content: flex-start; padding: 9px 12px; }
   .nav-hide span { display: inline; }
 }
+
+/* ---------- One menu toggle, fixed top-left ---------- */
+.nav-toggle { display: none; }
+@media (min-width: 601px) {
+  .nav-toggle { position: fixed; top: 14px; left: 20px; z-index: 60; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 10px; border: 1px solid var(--line2); background: var(--surf2); color: var(--muted); cursor: pointer; transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+  .nav-toggle:hover { color: var(--text); border-color: var(--acc); }
+  .nav-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  body.onb .nav-toggle { display: none; }
+  .nav { padding-top: 64px; }
+  body.nav-hidden main { padding-top: 64px; }
+}
+@media (min-width: 1100px) {
+  .nav { padding-top: 14px; }
+  .nav .brand { min-height: 36px; padding: 0 0 0 48px; margin-bottom: var(--s5); }
+}
+@media (min-width: 601px) { .nav .me { margin-top: auto; } }
