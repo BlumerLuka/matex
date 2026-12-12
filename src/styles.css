@@ -677,3 +677,16 @@ input[type=range] { accent-color: var(--acc); width: 100%; }
   .nav .brand { min-height: 36px; padding: 0 0 0 48px; margin-bottom: var(--s5); }
 }
 @media (min-width: 601px) { .nav .me { margin-top: auto; } }
+
+/* ---------- Feels like an app on a phone ---------- */
+html, body { overscroll-behavior: none; }
+body { overflow-x: hidden; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.card.flush:has(> .tbl) { overflow-x: auto; }
+@media (max-width: 600px) {
+  /* Room for the notch and status bar when opened from the home screen */
+  main { padding-top: calc(var(--s4) + env(safe-area-inset-top)); }
+  a, button, .nav { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+@media (display-mode: standalone) {
+  .foot { display: none; }
+}
