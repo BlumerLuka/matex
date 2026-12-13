@@ -10,14 +10,27 @@ import { logActivity } from './activity.js';
 
 export const VERSION = 4;
 export const PASS = {
-  full: { depth: 13, multipv: 2, movetime: 1500 },
+  // chess.com reviews at about depth 18 to 20. Shallower searches miss the deeper reasons a move is bad.
+  full: { depth: 18, multipv: 2, movetime: 2500 },
   quick: { depth: 9, multipv: 2, movetime: 200 },
-  deep: { depth: 17, multipv: 3, movetime: 4000 },
-  refut: { depth: 15, multipv: 1, movetime: 2500 },
+  deep: { depth: 20, multipv: 3, movetime: 4000 },
+  refut: { depth: 18, multipv: 1, movetime: 2500 },
   shallow: { depth: 5, multipv: 3, movetime: 300 },
 };
 export const opp = c => (c === 'w' ? 'b' : 'w');
 export const winFor = (s, c) => (c === 'w' ? winPct(s) : 100 - winPct(s));
+// chess.com labels moves by "expected points" lost: 0-2 excellent, 2-5 good, 5-10 inaccuracy, 10-20 mistake, 20+
+// blunder. Expected points follow the same S-curve as the win chance, but steeper, and steeper for stronger
+// players (a 1600 converts an extra pawn more often than the plain win-chance curve says).
+export const epSlope = elo => 0.003 + 0.00000125 * Math.max(600, Math.min(2800, +elo || 1500));
+export function expPts(s, c, elo) {
+  if (!s) return 50;
+  let w;
+  if (s.mate !== undefined && s.mate !== null) w = s.mate > 0 ? 100 : s.mate < 0 ? 0 : 50;
+  else w = 100 / (1 + Math.exp(-epSlope(elo) * Math.max(-1500, Math.min(1500, s.cp))));
+  return c === 'w' ? w : 100 - w;
+}
+export const EP = { excellent: 2, good: 5, inaccuracy: 10, mistake: 20 };
 const DRAWS = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
 export const resultFor = (g, user) => {
   const w = g.white.username.toLowerCase() === user.toLowerCase(); const me = w ? g.white : g.black;
@@ -44,7 +57,7 @@ export async function parseGame(pgn, user) {
   const userColor = (H.Black || '').toLowerCase() === u ? 'b' : 'w';
   const plies = hist.map((m, i) => {
     const clock = parseClock(comments[m.after]);
-    return { i, san: m.san, uci: m.from + m.to + (m.promotion || ''), from: m.from, to: m.to, fenBefore: m.before, fenAfter: m.after, color: m.color, clock };
+    return { i, san: m.san, uci: m.from + m.to + (m.promotion || ''), from: m.from, to: m.to, fenBefore: m.before, fenAfter: m.after, color: m.color, clock, elo: +(m.color === 'w' ? H.WhiteElo : H.BlackElo) || null };
   });
   plies.forEach((p, i) => {
     // The clock after a move already includes the increment, so add it back to get the thinking time.
@@ -52,10 +65,11 @@ export async function parseGame(pgn, user) {
     p.spent = p.clock !== null && prev !== null ? Math.max(0, prev - p.clock + inc) : null;
   });
   const book = await bookIndex();
-  let inBook = true;
+  // Like chess.com: a known opening position counts as book even if an earlier move left the book.
+  let misses = 0;
   plies.forEach(p => {
     const epd = p.fenAfter.split(' ').slice(0, 4).join(' ');
-    if (inBook && book.has(epd)) { p.book = true; p.opening = book.get(epd); } else inBook = false;
+    if (misses < 3 && p.i < 30 && book.has(epd)) { p.book = true; p.opening = book.get(epd); } else misses++;
     const b = new Chess(p.fenBefore); let pieces = 0;
     for (const row of b.board()) for (const x of row) if (x && x.type !== 'k' && x.type !== 'p') pieces++;
     p.phase = pieces <= 6 ? 'endgame' : p.i < 20 ? 'opening' : 'middlegame';
@@ -89,23 +103,40 @@ export function classify(plies, evals, i) {
   // match chess.com's numbers: tested on 12 games, average gap 3 points instead of 7 (Dec 2026).
   p.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.075 * p.loss) - 3.1669));
   const isBest = best?.pv?.[0] === p.uci;
+  // Labels use chess.com's expected points (p.ep); accuracy above keeps the win-chance loss it was tuned on.
+  const eb = expPts(best, me, p.elo), ea = after.terminal === 'mate' ? 100 : expPts(after.lines[0], me, p.elo);
+  p.ep = Math.max(0, eb - ea);
   p.sac = null; p.only = null;
   if (p.book) p.cls = 'book';
-  else if (isBest) {
+  else if (isBest || p.ep < 0.3) {
+    // Great: the only move that keeps the result. Not for taking back, or for grabbing something that was free.
     const second = before.lines[1];
-    const only = second?.pv?.[0] && winFor(second, me) < wb - 15 && wb > 30 && !obviousRecapture(plies, i);
+    const drop = second?.pv?.[0] ? eb - expPts(second, me, p.elo) : 0;
+    const only = isBest && drop >= 8 && eb > 25 && !obviousRecapture(plies, i) && !freeCapture(p);
     p.cls = only ? 'great' : 'best';
-    if (only) p.only = { uci: second.pv[0], drop: Math.round(wb - winFor(second, me)) };
-  } else if (p.loss < 2) p.cls = 'excellent';
-  else if (p.loss < 6) p.cls = 'good';
-  else if (p.loss < 12) p.cls = 'inaccuracy';
-  else if (p.loss < 20) p.cls = 'mistake';
+    if (only) p.only = { uci: second.pv[0], drop: Math.round(winFor(best, me) - winFor(second, me)) };
+  } else if (p.ep < EP.excellent) p.cls = 'excellent';
+  else if (p.ep < EP.good) p.cls = 'good';
+  else if (p.ep < EP.inaccuracy) p.cls = 'inaccuracy';
+  else if (p.ep < EP.mistake) p.cls = 'mistake';
   else p.cls = 'blunder';
   // Brilliant: a real sacrifice (material can be taken) that is the best or nearly best move and keeps the game
   // going your way. Not given when you were already completely winning or when the move mates at once.
   if (isBrilliant(p, wb, wa)) { try { const s = sacrifice(p.fenBefore, p.uci); if (s) { p.cls = 'brilliant'; p.sac = s; } } catch {} }
+  // Miss: you were winning, or your opponent had just given you a chance, and this move lets it go. You are not
+  // lost afterwards (then it is a blunder), you just no longer have the advantage.
   const prev = plies[i - 1];
-  if (prev && ['mistake', 'blunder'].includes(prev.cls) && p.loss >= 10 && wa < 70 && wa > 20) p.cls = 'miss';
+  const chance = (prev && ['mistake', 'blunder', 'miss'].includes(prev.cls)) || eb >= 75;
+  if (!p.book && chance && p.ep >= EP.good * 2 && ea >= 25 && ea <= 60) p.cls = 'miss';
+}
+// Taking something that was simply free (undefended, or worth more than the piece taking it).
+function freeCapture(p) {
+  try {
+    const c = new Chess(p.fenBefore); const victim = c.get(p.to); const mover = c.get(p.from);
+    if (!victim || !mover) return false;
+    const VALS = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+    return !c.attackers(p.to, victim.color).length || VALS[victim.type] > VALS[mover.type];
+  } catch { return false; }
 }
 // Pure rule, kept separate so it can be tested: near-best, not book, the position holds after the move.
 export const isBrilliant = (p, wb, wa) => !p.book && (p.cls === 'best' || p.cls === 'great' || (p.cls === 'excellent' && p.loss < 1.5)) && wa >= 30 && wb <= 97;

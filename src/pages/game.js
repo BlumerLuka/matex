@@ -3,6 +3,7 @@ import { $, $$, esc, html, toast, CLS, badge, icon, tcIcon, tip, empty, scrollIn
 import { createBoard, arrow, uciToSan, pvToSan, sanLine } from '../lib/board.js';
 import { winPct, fmtScore } from '../lib/engine.js';
 import { describeMove, describeBody, opponentThreat, TAGS, NAME } from '../lib/explain.js';
+import { whyDrop, HORIZON } from '../lib/why.js';
 import { play } from '../lib/sound.js';
 import { markSeen } from '../lib/autoreview.js';
 import { makeNode, playFrom, analyseNode, replySan, lineHtml, findNode, label as vLabel } from '../lib/vtree.js';
@@ -250,7 +251,7 @@ export default function gamePage(app, [id]) {
       let s = `<div class="head">${p.cls ? badge(p.cls, true) : '<div class="spinner"></div>'}<h3>${Math.ceil(cur / 2)}${p.color === 'w' ? '.' : '...'} ${esc(p.san)} <span class="muted" style="font-weight:500">${c ? verdictText(p.cls) : ''}</span></h3><span class="ev">${ev ? fmtScore(ev) : ''}</span></div>`;
       const x = p.explanation;
       if (x) {
-        s += `<p><b>${esc(x.headline)}</b></p>${x.why.length ? `<ul class="why">${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<div class="stack sm" style="margin-top:var(--s3)">`;
+        s += `<p><b>${esc(x.headline)}</b></p>${x.why.length ? `<ul class="why">${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}${horizonHtml(x.horizon)}<div class="stack sm" style="margin-top:var(--s3)">`;
         if (x.better) s += `<div class="alt best"><div class="grow"><div class="k">Best move</div><b>${esc(x.better.san)}</b> <span class="small">${esc(x.better.desc)}</span>${x.better.line ? `<div class="xs muted mono" style="margin-top:4px">Line: ${esc(x.better.line)}</div>` : ''}</div></div>`;
         if (x.practical && x.practical.uci !== x.better?.uci) s += `<div class="alt easy"><div class="grow"><div class="k">Easier to find, nearly as good</div><b>${esc(x.practical.san)}</b> <span class="small">${esc(x.practical.desc)}</span></div></div>`;
         else if (x.practical?.note && mineMove) s += `<p class="xs muted">${esc(x.practical.note)}</p>`;
@@ -262,14 +263,30 @@ export default function gamePage(app, [id]) {
       else if (['best', 'excellent', 'good', 'great', 'brilliant'].includes(p.cls)) {
         if (p.cls === 'brilliant' || p.cls === 'great') s += starBox(p);
         else s += `<p class="small">${p.cls === 'best' ? '' : 'A good move, but not the best one.'} ${p.cls === 'best' ? '' : `${esc(p.san)}: ${esc(safeBody(p.fenBefore, p.uci).toLowerCase())}`}</p>`;
-        s += bestBox(p);
+        s += whyBox(p) + bestBox(p);
       } else if (p.cls && !mineMove) {
-        s += `<p class="small">Your opponent's move.</p>${bestBox(p)}`;
+        s += `<p class="small">Your opponent's move.</p>${whyBox(p)}${bestBox(p)}`;
         const nb = evals[cur]?.lines?.[0];
         if (BAD.includes(p.cls) && nb?.pv?.[0]) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Your chance</div><b>${esc(uciToSan(p.fenAfter, nb.pv[0]))}</b> <span class="small">${esc(safeBody(p.fenAfter, nb.pv[0]))}</span></div></div>`;
-      } else if (p.cls === 'inaccuracy' && !x) s += `${bestBox(p)}<p class="small muted" style="margin-top:var(--s2)">Explaining this move…</p>`;
+      } else if (p.cls === 'inaccuracy' && !x) s += `${whyBox(p)}${bestBox(p)}`;
       else if (!p.cls) s += `<p class="small muted">Stockfish has not reached this move yet.</p>`;
       el.innerHTML = s;
+    }
+    // Why the engine score went down after this move, in plain words, and how far ahead the reason is.
+    function whyBox(p) {
+      if (p.book || !(p.ep >= 2 || p.loss >= 3) || ['best', 'great', 'brilliant'].includes(p.cls)) return '';
+      if (p.whyd === undefined) {
+        try { p.whyd = whyDrop({ fenBefore: p.fenBefore, uci: p.uci, san: p.san, color: p.color, best: evals[p.i]?.lines?.[0], reply: evals[p.i + 1]?.lines?.[0], loss: p.loss, phase: p.phase, mine: p.color === userColor }); } catch { p.whyd = null; }
+      }
+      const w = p.whyd; if (!w) return '';
+      const pts = w.points.filter(t => !t.startsWith('The engine prefers'));
+      const before = evals[p.i]?.lines?.[0], after = evals[p.i + 1]?.lines?.[0];
+      const sw = before && after && before.mate == null && after.mate == null ? Math.abs(before.cp - after.cp) / 100 : null;
+      return `<div class="why-box"><div class="k">Why the score ${sw !== null ? `moved ${sw.toFixed(1)}` : 'changed'}</div><b>${esc(w.headline)}</b>${pts.length ? `<ul class="why">${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${horizonHtml(w.horizon)}</div>`;
+    }
+    function horizonHtml(h) {
+      const H = HORIZON[h]; if (!H) return '';
+      return `<div class="hz"><span class="tag hz-${h}">${esc(H.label)}</span><span class="xs muted">${esc(H.text)}</span></div>`;
     }
     // The best move in the position before p, why it is best, and how it compares with the alternatives.
     function bestBox(p) {

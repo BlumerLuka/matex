@@ -2,6 +2,7 @@
 import { Chess } from 'chess.js';
 import { winPct } from './engine.js';
 import { pvToSan, sanLine } from './board.js';
+import { whyDrop } from './why.js';
 
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 export const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -209,6 +210,8 @@ export function explain(p) {
   const me = p.color, them = opp(me);
   const best = p.deep?.[0];
   const ref = p.refut?.[0];
+  let wd = null; try { wd = whyDrop({ fenBefore: p.fenBefore, uci: p.uci, san: p.san, color: me, best, reply: ref, loss: p.loss, phase: p.phase, mine: true }); } catch { wd = null; }
+  out.horizon = wd?.horizon || null;
 
   // 1. What your move allowed
   if (ref) {
@@ -307,6 +310,13 @@ export function explain(p) {
     } else {
       out.tags.push('positional');
       out.why.push('Nothing is lost by force, but your position gets worse: the better move improves your pieces or keeps the pressure.');
+    }
+    // Replace the general sentence with the concrete reason when there is one.
+    const concrete = (wd?.points || []).filter(t => !t.startsWith('The engine prefers'));
+    if (concrete.length) {
+      out.why = concrete; out.headline = wd.headline;
+      const t = wd.tags.includes('king') ? 'king-safety' : p.phase === 'opening' && wd.tags.some(x => ['tempo', 'development', 'centre'].includes(x)) ? 'opening' : null;
+      if (t) out.tags = [t, ...out.tags.filter(x => x !== 'positional' && x !== t)];
     }
     out.headline = out.headline || (p.cls === 'blunder' ? 'Big positional mistake' : 'Not the best plan');
     if (played.tags.includes('sac')) out.why.unshift('This piece can just be taken.');
