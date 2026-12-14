@@ -8,10 +8,26 @@ const ttl = url => (/\/games\/\d{4}\/\d{2}$/.test(url) ? (url.endsWith(thisMonth
 async function getJson(url) {
   const c = cache.get(url);
   if (c && Date.now() - c.t < ttl(url)) return c.j;
-  const r = await fetch(url);
-  if (r.status === 404) throw new Error('Player not found on chess.com. Check the username.');
-  if (!r.ok) throw new Error(`chess.com answered ${r.status}. Try again in a minute.`);
-  const j = await r.json(); cache.set(url, { t: Date.now(), j }); return j;
+  // Lists that change (this month, archives, ratings) get a changing extra parameter. chess.com's servers
+  // sometimes get stuck on the plain address and never answer (Dec 2026), while any fresh address works.
+  // Each try gives up after 12 seconds, then tries once more with a new address.
+  const live = ttl(url) !== Infinity;
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const u = live ? `${url}?_=${Math.floor(Date.now() / 15e3)}${attempt ? 'r' + Math.random().toString(36).slice(2, 6) : ''}` : attempt ? `${url}?_=r${Date.now()}` : url;
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 12e3);
+    try {
+      const r = await fetch(u, { signal: ctl.signal });
+      if (r.status === 404) throw Object.assign(new Error('Player not found on chess.com. Check the username.'), { final: true });
+      if (!r.ok) throw new Error(`chess.com answered ${r.status}. Try again in a minute.`);
+      const j = await r.json(); cache.set(url, { t: Date.now(), j }); return j;
+    } catch (e) {
+      lastErr = e.name === 'AbortError' ? new Error('chess.com is not answering right now. Try again in a minute.') : e;
+      if (e.final) break;
+    } finally { clearTimeout(timer); }
+  }
+  if (c) return c.j; // keep showing what we had rather than an error
+  throw lastErr;
 }
 export function parseGameUrl(s) {
   const m = /chess\.com\/(?:analysis\/)?(?:game\/)?(live|daily)\/(?:game\/)?(\d+)/i.exec(s) || /chess\.com\/game\/(live|daily)\/(\d+)/i.exec(s);
