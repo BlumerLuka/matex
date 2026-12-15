@@ -8,13 +8,10 @@ import './coach.css';
 const pct = x => `${Math.round(x * 100)}%`;
 const ORD = ['Fix this first', 'Then this', 'Then this'];
 
-export const lessonTabs = on => `<div class="cz-tabs"><a href="#/learn" class="${on === 'learn' ? 'on' : ''}">${icon('lessons', 'sm')}Lessons</a><a href="#/improve" class="${on === 'improve' ? 'on' : ''}">${icon('target', 'sm')}Improve</a></div>`;
-
 export default function coachPage(app, _, q) {
   const C = overallCoach(20);
   let tab = q?.get('t') || (C ? 'you' : 'how');
-  html(app, `${lessonTabs('improve')}
-    <div class="ph"><div><h1>Improve</h1><p class="sub">What to practise, and why it works. Your plan comes from the games Matex reviewed for you.</p></div></div>
+  html(app, `    <div class="ph"><div><h1>Improve</h1><p class="sub">What to practise, and why it works. Your plan comes from the games Matex reviewed for you.</p></div></div>
     <div class="seg cz-seg"><button data-t="you">Your plan</button><button data-t="how">How to get better</button></div>
     <div id="czbody"></div>`);
   const draw = () => {

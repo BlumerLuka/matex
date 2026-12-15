@@ -12,7 +12,6 @@ import game from './pages/game.js';
 import { learnList, lesson } from './pages/learn.js';
 import { openingList, opening } from './pages/openings.js';
 import puzzles from './pages/puzzles.js';
-import plan from './pages/plan.js';
 import improve from './pages/improve.js';
 import coachPage from './pages/coach.js';
 import drills from './pages/drills.js';
@@ -28,11 +27,11 @@ import welcome, { isOnboarded } from './pages/welcome.js';
 import { startAutoReview } from './lib/autoreview.js';
 
 const NAV = [
-  ['games', 'Games', 'games'], ['puzzles', 'Puzzles', 'puzzles'], ['openings', 'Openings', 'openings'],
+  ['games', 'Games', 'games'], ['improve', 'Improve', 'target'], ['puzzles', 'Puzzles', 'puzzles'], ['openings', 'Openings', 'openings'],
   ['learn', 'Lessons', 'lessons'], ['stats', 'Stats', 'stats'],
 ];
-const routes = { welcome, '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan, road: improve, improve: coachPage, drills, scout, repertoire, notes, stats, profile: profilePage };
-const section = n => ({ game: 'games', analyse: 'games', '': 'home', board: 'home', train: 'home', lesson: 'learn', opening: 'openings', plan: 'learn', improve: 'learn', road: 'learn', drills: 'puzzles', scout: 'stats', repertoire: 'stats', notes: 'home' }[n] ?? n);
+const routes = { welcome, '': home, home, board, train, games, game, analyse: game, learn: learnList, lesson, openings: openingList, opening, puzzles, plan: (app, r) => coachPage(app, r, new URLSearchParams('t=how')), road: improve, improve: coachPage, drills, scout, repertoire, notes, stats, profile: profilePage };
+const section = n => ({ game: 'games', analyse: 'games', '': 'home', board: 'home', train: 'home', lesson: 'learn', opening: 'openings', plan: 'improve', road: 'improve', drills: 'puzzles', scout: 'stats', repertoire: 'stats', notes: 'home' }[n] ?? n);
 
 function renderNav() {
   const p = profile();

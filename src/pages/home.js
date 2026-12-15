@@ -54,7 +54,7 @@ export default function home(app) {
       <a class="tile t4" href="${nextLesson ? `#/lesson/${nextLesson.id}` : '#/learn'}"><span class="ti">${icon('lessons')}</span><b>Next lesson</b><span class="tv sm">${esc(nextLesson?.title || 'All done')}</span><span class="small">${forTag ? 'Picked for your weak spot' : esc(nextLesson?.level || '')}</span></a>
     </div>
 
-    <a class="method card" href="#/plan">
+    <a class="method card" href="#/improve">
       <div class="m-h"><b>How to get better with Matex</b><span class="small muted">The method, step by step</span></div>
       <ol class="m-steps">
         <li><span>1</span>Play rapid games on chess.com</li>
@@ -67,7 +67,7 @@ export default function home(app) {
 
     <div class="toolrow">
       <a href="#/drills">${icon('target', 'sm')}Training drills</a>
-      <a href="#/road">${icon('book', 'sm')}Road to 2000</a>
+      <a href="#/improve">${icon('target', 'sm')}Your improve plan</a>
       <a href="#/scout">${icon('profile', 'sm')}Scout an opponent</a>
       <a href="#/repertoire">${icon('openings', 'sm')}Your repertoire</a>
       <a href="#/board">${icon('analyse', 'sm')}Analysis board</a>

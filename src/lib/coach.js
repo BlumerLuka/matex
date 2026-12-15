@@ -45,7 +45,7 @@ export const AREAS = {
     why: 'A good position does not help if you blunder in a hurry or lose on time. Most of your thinking time should go to the few moments where pieces can be taken, not to normal moves.',
     habit: 'Move fast when nothing is attacked. Slow down (10 to 30 seconds) when there is a capture, a check or a threat on the board.',
     todo: [
-      ['Play 15+10 instead of 10 min for a week', 'per game', '#/plan', 'See the method'],
+      ['Play 15+10 instead of 10 min for a week', 'per game', '#/road?a=time', 'Why it helps'],
       ['Lesson: time management', 'once', '#/lesson/time-management', 'Open lesson'],
       ['Calculation trainer: think before you move', '10 min', '#/drills/calculation', 'Start drill'],
     ],
@@ -118,7 +118,12 @@ export function overallCoach(limit = 20) {
   const add = (a, v) => { score[a] = (score[a] || 0) + v; };
   let hzNow = 0, hzDeep = 0, hzKnown = 0;
   for (const g of games) {
-    for (const [t, v] of Object.entries(g.tags || {})) { const a = TAG_AREA[t]; if (a) { add(a, v); counts[a] = (counts[a] || 0) + Math.round(v); } }
+    // Each mistake counts once, for its main reason. Newer reviews store that per move (g.bad); older ones only
+    // have totals per reason, where one mistake can count for several, so those count less.
+    // 'positional' is the general fallback reason, so it counts half: concrete reasons say more.
+    const half = t => (t === 'positional' ? 0.5 : 1);
+    if (g.bad?.length) for (const m of g.bad) { const a = TAG_AREA[m.tag]; if (!a) continue; add(a, (m.cls === 'inaccuracy' ? 0.5 : 1) * half(m.tag)); counts[a] = (counts[a] || 0) + 1; }
+    else for (const [t, v] of Object.entries(g.tags || {})) { const a = TAG_AREA[t]; if (!a) continue; const w = (t === 'time' ? 0.4 : 1) * half(t); add(a, v * w); counts[a] = (counts[a] || 0) + Math.round(v * (t === 'time' ? 0.4 : 1)); }
     if (g.lowTime >= 3) { add('clock', 1); counts.clock = (counts.clock || 0) + 1; }
     for (const m of g.bad || []) {
       const a = TAG_AREA[m.tag]; if (a && (examples[a] ||= []).length < 3) examples[a].push({ ...m, id: g.id, opp: g.opp });

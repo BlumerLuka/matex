@@ -1,7 +1,4 @@
-/* Improve page (#/improve) and the Lessons / Improve tabs. Prefixed cz- */
-.cz-tabs{display:flex;gap:6px;margin-bottom:var(--s4)}
-.cz-tabs a{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:14px;text-decoration:none}
-.cz-tabs a.on{background:var(--acc);border-color:var(--acc);color:#fff}
+/* Improve page (#/improve). Prefixed cz- */
 .cz-seg{margin-bottom:var(--s4)}
 .cz-sum{margin-bottom:var(--s4)}
 .cz-sum p+p{margin-top:var(--s2)}
