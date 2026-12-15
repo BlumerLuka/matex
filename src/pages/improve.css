@@ -1,4 +1,4 @@
-/* Road to 2000 (#/improve). Everything is prefixed rd- so it cannot clash with other pages. */
+/* Road to 2000 (#/road). Everything is prefixed rd- so it cannot clash with other pages. */
 .rd-me { display: flex; flex-direction: column; gap: var(--s4); }
 .rd-est { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border-radius: var(--r); background: var(--acc-soft); }
 .rd-est > .i { color: var(--acc); flex-shrink: 0; margin-top: 2px; }

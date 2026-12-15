@@ -215,7 +215,7 @@ export default function improve(app) {
     </div>
 
     <div class="sec-title"><h2>Every area: what, how and why</h2><span class="muted">Tap an area to jump</span></div>
-    <div class="ia-nav">${AREAS.map(a => `<a href="#/improve?a=${a.id}" data-a="${a.id}" style="--tc:${a.color}">${icon(a.ic, 'sm')}${a.name}${weak === a.id ? '<span class="tag warn">Your weakest</span>' : ''}</a>`).join('')}</div>
+    <div class="ia-nav">${AREAS.map(a => `<a href="#/road?a=${a.id}" data-a="${a.id}" style="--tc:${a.color}">${icon(a.ic, 'sm')}${a.name}${weak === a.id ? '<span class="tag warn">Your weakest</span>' : ''}</a>`).join('')}</div>
     ${AREAS.map(a => `<section class="card ia" id="ia-${a.id}" style="--tc:${a.color}">
       <div class="ia-h"><span class="ia-ic">${icon(a.ic)}</span><h2>${a.name}</h2>${weak === a.id ? '<span class="tag warn">Your weakest area</span>' : ''}</div>
       <div class="rd-ww">
@@ -314,7 +314,7 @@ export default function improve(app) {
       me.innerHTML = `<div class="card pad-lg rd-me">
         <div class="grid g2">${rows.map(bar).join('')}</div>
         <div class="rd-est">${icon('target')}<div class="grow stack sm">${est}</div></div>
-        <div class="row between rd-now"><span class="small"><span class="tag acc">Stage ${cur}</span> <b>${esc(st.title)}.</b> <span class="muted">${esc(st.decides)}</span></span><a class="btn sm pri" href="#/improve?a=${weak || 'tactics'}" data-jump="${weak || 'tactics'}">Start with ${esc((AREAS.find(a => a.id === (weak || 'tactics')) || AREAS[0]).name.toLowerCase())}</a></div>
+        <div class="row between rd-now"><span class="small"><span class="tag acc">Stage ${cur}</span> <b>${esc(st.title)}.</b> <span class="muted">${esc(st.decides)}</span></span><a class="btn sm pri" href="#/road?a=${weak || 'tactics'}" data-jump="${weak || 'tactics'}">Start with ${esc((AREAS.find(a => a.id === (weak || 'tactics')) || AREAS[0]).name.toLowerCase())}</a></div>
       </div>`;
       const j = $('[data-jump]', me); if (j) j.onclick = e => { e.preventDefault(); jump(j.dataset.jump); };
     }).catch(e => { if (me.isConnected) me.innerHTML = `<div class="fb bad">${icon('info', 'sm')}${esc(e.message)}</div>`; });
@@ -324,7 +324,7 @@ export default function improve(app) {
     const el = $(`#ia-${id}`, app); if (!el) return;
     $$('.ia', app).forEach(x => x.classList.remove('hl')); el.classList.add('hl');
     el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-    history.replaceState(null, '', `#/improve?a=${id}`);
+    history.replaceState(null, '', `#/road?a=${id}`);
   }
   const target = q.get('a');
   if (target && $(`#ia-${target}`, app)) setTimeout(() => jump(target), 50);

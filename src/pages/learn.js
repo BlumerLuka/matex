@@ -9,6 +9,7 @@ import { THEME_NAMES } from './puzzles.js';
 import { store } from '../lib/store.js';
 import { logActivity } from '../lib/activity.js';
 import './learn.css';
+import { lessonTabs } from './coach.js';
 
 const LV = ['Core', 'Club', 'Advanced'];
 const LV_TIP = { Core: 'Up to 1600', Club: '1600 to 1800', Advanced: '1800 to 2000' };
@@ -25,7 +26,7 @@ export function learnList(app) {
   const done = store.get('lessonsDone', {});
   const scores = store.get('lessonScores', {});
   const total = LESSONS.length, n = LESSONS.filter(l => done[l.id]).length;
-  html(app, `<div class="ph"><div><h1>Lessons</h1><p class="sub">Short lessons you play on the board. Each one explains an idea, shows it, then gives you positions to solve yourself. Core is what you need up to 1600, Club up to 1800, Advanced up to 2000.</p></div>
+  html(app, `${lessonTabs('learn')}<div class="ph"><div><h1>Lessons</h1><p class="sub">Short lessons you play on the board. Each one explains an idea, shows it, then gives you positions to solve yourself. Core is what you need up to 1600, Club up to 1800, Advanced up to 2000.</p></div>
     <div class="actions"><div class="stack sm" style="min-width:200px"><div class="row between xs muted"><span>Lessons done</span><span>${n}/${total}</span></div><div class="progress good"><div style="width:${(n / total) * 100}%"></div></div></div></div></div>
     ${CATS.map(c => {
       const ls = LESSONS.filter(l => l.cat === c.id).sort((a, b) => LV.indexOf(a.level) - LV.indexOf(b.level));

@@ -67,7 +67,7 @@ export default function home(app) {
 
     <div class="toolrow">
       <a href="#/drills">${icon('target', 'sm')}Training drills</a>
-      <a href="#/improve">${icon('book', 'sm')}Road to 2000</a>
+      <a href="#/road">${icon('book', 'sm')}Road to 2000</a>
       <a href="#/scout">${icon('profile', 'sm')}Scout an opponent</a>
       <a href="#/repertoire">${icon('openings', 'sm')}Your repertoire</a>
       <a href="#/board">${icon('analyse', 'sm')}Analysis board</a>

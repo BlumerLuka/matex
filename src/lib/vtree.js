@@ -1,7 +1,7 @@
 // Variation tree for free exploration: on the analysis board and inside a game review.
 // A node is a position plus the move that led to it. Every node gets a Stockfish check.
 import { Chess } from 'chess.js';
-import { evalPosition, winFor } from './analysis.js';
+import { evalPosition, winFor, expPts, EP } from './analysis.js';
 import { describeBody } from './explain.js';
 import { esc, badge } from '../ui.js';
 
@@ -32,7 +32,9 @@ export async function analyseNode(n, { depth = 16, parentEv } = {}) {
     const before = winFor(best, me), after = n.ev.terminal === 'mate' ? 100 : winFor(n.ev.lines[0], me);
     const drop = Math.max(0, before - after);
     const isBest = best.pv?.[0] === n.uci;
-    const cls = isBest ? 'best' : drop < 2 ? 'excellent' : drop < 5 ? 'good' : drop < 10 ? 'inaccuracy' : drop < 20 ? 'mistake' : 'blunder';
+    // Same bands as the game review (chess.com style expected points).
+    const ep = Math.max(0, expPts(best, me) - (n.ev.terminal === 'mate' ? 100 : expPts(n.ev.lines[0], me)));
+    const cls = isBest || ep < 0.3 ? 'best' : ep < EP.excellent ? 'excellent' : ep < EP.good ? 'good' : ep < EP.inaccuracy ? 'inaccuracy' : ep < EP.mistake ? 'mistake' : 'blunder';
     let bestSan = null; try { const c = new Chess(n.parent.fen); bestSan = c.move({ from: best.pv[0].slice(0, 2), to: best.pv[0].slice(2, 4), promotion: best.pv[0][4] }).san; } catch {}
     n.verdict = { cls, drop, bestUci: best.pv?.[0], bestSan, bestDesc: best.pv?.[0] ? describeBody(n.parent.fen, best.pv[0]) : '', desc: describeBody(n.parent.fen, n.uci) };
   }

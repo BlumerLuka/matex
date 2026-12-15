@@ -223,6 +223,7 @@ export function saveSummary(G, game) {
     counts: { blunder: count('blunder'), mistake: count('mistake'), inaccuracy: count('inaccuracy'), miss: count('miss'), best: count('best'), brilliant: count('brilliant'), great: count('great') },
     tags, lowTime, moves: Math.ceil(plies.length / 2),
     date: H.Date, t: game.endTime || Date.parse((H.UTCDate || H.Date || '').replace(/\./g, '-')) || Date.now(), tc: game.timeClass || '', opening: openingTitle,
+    bad: mine.filter(p => !p.book && ['inaccuracy', ...BAD].includes(p.cls)).map(p => ({ i: p.i, san: p.san, cls: p.cls, hz: p.explanation?.horizon || null, tag: p.explanation?.tags?.[0] || null, h: p.explanation?.headline || '' })).slice(0, 12),
     opp: userColor === 'w' ? H.Black : H.White, oppR: +(userColor === 'w' ? H.BlackElo : H.WhiteElo) || null, url: game.url, at: Date.now(), full: !!plies.find(p => p.explanation),
   };
   if (sum.full && !store.get('analysed', {})[game.id]?.full) logActivity('gm');

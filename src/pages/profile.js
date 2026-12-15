@@ -13,7 +13,7 @@ export default function profilePage(app) {
   let p = profile();
   html(app, `<div class="ph"><div><h1>Profile</h1><p class="sub">Your chess.com account, your goal and how Matex looks. Everything here is used across the whole site.</p></div></div>
     <div class="card pf-better"><div class="grow"><h3>How to get better</h3><p class="small muted">Your rating goes up when you train the right things in the right order. Start here.</p></div>
-      <div class="pf-links"><a class="pf-link" href="#/improve"><span class="ic">${icon('target')}</span><span class="grow"><b>Road to 2000: the step by step plan</b><span class="xs muted">What to train for tactics, openings, middlegame, endgame and the clock</span></span>${icon('chevRight', 'sm')}</a>
+      <div class="pf-links"><a class="pf-link" href="#/road"><span class="ic">${icon('target')}</span><span class="grow"><b>Road to 2000: the step by step plan</b><span class="xs muted">What to train for tactics, openings, middlegame, endgame and the clock</span></span>${icon('chevRight', 'sm')}</a>
       <a class="pf-link" href="#/plan"><span class="ic">${icon('lessons')}</span><span class="grow"><b>Your training plan</b><span class="xs muted">What to do after each game, every day and every month</span></span>${icon('chevRight', 'sm')}</a></div></div>
     <div class="grid g2" style="align-items:start">
       <div class="stack lg">

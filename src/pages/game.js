@@ -4,6 +4,8 @@ import { createBoard, arrow, uciToSan, pvToSan, sanLine } from '../lib/board.js'
 import { winPct, fmtScore } from '../lib/engine.js';
 import { describeMove, describeBody, opponentThreat, TAGS, NAME } from '../lib/explain.js';
 import { whyDrop, HORIZON } from '../lib/why.js';
+import { gameCoach, AREAS } from '../lib/coach.js';
+import './coach.css';
 import { play } from '../lib/sound.js';
 import { markSeen } from '../lib/autoreview.js';
 import { makeNode, playFrom, analyseNode, replySan, lineHtml, findNode, label as vLabel } from '../lib/vtree.js';
@@ -26,7 +28,7 @@ async function copyText(text, msg) {
 }
 const REASONS = ['Missed their threat', 'Missed my tactic', 'No plan', 'Time trouble', 'Opening gap', 'Endgame technique', 'Rushed or tilted'];
 
-export default function gamePage(app, [id]) {
+export default function gamePage(app, [id], q) {
   let alive = true; const offs = [];
   html(app, `<a class="crumb" href="#/games">${icon('chevLeft', 'sm')}Games</a><div id="g">${'<div class="card">' + '<div class="loading"><div class="spinner"></div><span id="gl">Loading the game from chess.com</span></div></div>'}</div>`);
   load();
@@ -81,7 +83,7 @@ export default function gamePage(app, [id]) {
       </div>
       <div id="after"></div>`);
 
-    let cur = 0, showBest = false, showThreat = false, mode = 'review', done = false;
+    let cur = +(q?.get('m') || 0), showBest = false, showThreat = false, mode = 'review', done = false;
     const locked = () => mode === 'retry' || mode === 'gtm';
     let gs = null; // Guess the move: { q, k, score, max, log, answered, busy }
     const seenMoments = new Set();
@@ -356,6 +358,7 @@ export default function gamePage(app, [id]) {
       const ph = sum.phase;
       const meter = (label, v) => `<div class="meter"><div class="top"><span class="small muted">${label}</span><b>${v == null ? '<span class="faint" style="font-size:16px">no moves</span>' : v.toFixed(0)}</b></div><div class="bar"><div style="width:${v ?? 0}%;background:${v == null ? 'transparent' : v >= 85 ? 'var(--good)' : v >= 70 ? 'var(--acc)' : v >= 55 ? 'var(--warn)' : 'var(--bad)'}"></div></div></div>`;
       html($('#after', root), `
+        ${afterGame()}
         <div class="card learn" id="learn"></div>
         <div class="sec-title"><h2>Takeaways</h2><span class="muted">What to remember from this game</span></div>
         <div class="grid g3">
@@ -373,6 +376,21 @@ export default function gamePage(app, [id]) {
       drawLearn();
     }
 
+    // What to do after this game: the one or two habits to fix, the moves that show it, and what to ignore.
+    function afterGame() {
+      const gc = gameCoach(plies, userColor);
+      const mv = p => `<button class="chip" data-jump="${p.i + 1}">${Math.ceil((p.i + 1) / 2)}${p.color === 'w' ? '.' : '...'} ${esc(p.san)}</button>`;
+      let s = `<div class="card cz-game" style="margin-bottom:var(--s3)"><div class="card-h" style="margin:0 0 var(--s2)"><h3>What to do after this game</h3><a class="xs" href="#/improve">Your full plan</a></div>`;
+      if (!gc.areas.length) s += `<p class="small">No real mistakes to fix in this game. Keep your daily puzzles going and play the next one.</p>`;
+      for (const a of gc.areas.slice(0, 2)) {
+        const A = AREAS[a.area]; const t = A.todo[0];
+        s += `<div class="cz-item"><b>${esc(A.title)}</b><div class="row" style="margin:6px 0">${a.moves.slice(0, 4).map(mv).join('')}</div>
+          <p class="small"><b>Next game:</b> ${esc(A.habit)}</p>
+          <div class="row nw between" style="margin-top:var(--s2)"><span class="xs muted">Practise: ${esc(t[0])} (${esc(t[1])})</span><a class="btn sm" href="${t[2]}">${esc(t[3])}</a></div></div>`;
+      }
+      if (gc.ignore.length) s += `<p class="xs muted cz-ignore"><b>Ignore for now:</b> ${gc.ignore.map(p => `${Math.ceil((p.i + 1) / 2)}${p.color === 'w' ? '.' : '...'} ${esc(p.san)}`).join(', ')}. ${gc.ignore.length === 1 ? 'That one needed' : 'Those needed'} seeing 4 or more moves ahead. Fix the easy ones first.</p>`;
+      return s + '</div>';
+    }
     // ── Learn from this game: four steps, saved per game
     function keyMoments() { return mine().filter(p => p.loss >= 8 && !p.book).sort((a, b) => b.loss - a.loss).slice(0, 3).sort((a, b) => a.i - b.i); }
     function learnState() { return store.get('analysed', {})[game.id]?.learn || {}; }
@@ -559,6 +577,11 @@ export default function gamePage(app, [id]) {
       s += `<p class="xs muted" style="margin-bottom:var(--s2)">Your own line, not played in the game.</p>`;
       if (v) {
         s += `<p class="small">${esc(v.desc)}</p>`;
+        if (v.drop >= 2 && !['best', 'great'].includes(v.cls)) {
+          if (n.whyd === undefined) { try { const me = n.parent.fen.split(' ')[1]; n.whyd = whyDrop({ fenBefore: n.parent.fen, uci: n.uci, san: n.san, color: me, best: n.parent.ev?.lines?.[0], reply: n.ev?.lines?.[0], loss: v.drop, phase: plies[cur]?.phase || plies[cur - 1]?.phase || 'middlegame', mine: me === userColor }); } catch { n.whyd = null; } }
+          const w = n.whyd; const pts = (w?.points || []).filter(t => !t.startsWith('The engine prefers'));
+          if (w) s += `<div class="why-box"><div class="k">Why it is worse</div><b>${esc(w.headline)}</b>${pts.length ? `<ul class="why">${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${horizonHtml(w.horizon)}</div>`;
+        } else if (v.cls === 'best' || v.cls === 'great') s += `<p class="small good" style="margin-top:4px">This is what the engine would play too.</p>`;
         if (['inaccuracy', 'mistake', 'blunder'].includes(v.cls) && v.bestSan) s += `<div class="alt best" style="margin-top:var(--s2)"><div class="grow"><div class="k">Better was</div><b>${esc(v.bestSan)}</b> <span class="small">${esc(v.bestDesc)}</span></div></div>`;
         if (rep) s += `<div class="alt" style="margin-top:var(--s2)"><div class="grow"><div class="k">Best reply</div><b>${esc(rep.san)}</b> <span class="small">${esc(rep.desc)}</span></div></div>`;
       }

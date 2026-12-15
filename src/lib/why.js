@@ -157,7 +157,7 @@ export function whyDrop(p) {
       const moves = Math.ceil((j - 1) / 2);
       headline = `${mine ? 'You lose' : 'They lose'} ${amount(sp.end - sp.start)}`;
       const seq = pvToSan(played[1].fen, reply.pv, Math.max(2, j)).join(' ');
-      pts.push(j <= 2 ? `${replySan} wins it straight away. Check what ${O} can take after every move.` : `It is not lost at once: ${O} wins it ${moves} ${moves === 1 ? 'move' : 'moves'} later. The line: ${seq}.`);
+      pts.push(j <= 2 ? `${replySan} wins it straight away. Check what ${O} can take after every move.` : `It is not lost at once: ${O} ${O === 'you' ? 'win' : 'wins'} it ${moves} ${moves === 1 ? 'move' : 'moves'} later. The line: ${seq}.`);
       horizon = j <= 2 ? 'now' : j <= 6 ? 'soon' : 'deep';
       tags.push('material');
     }
@@ -179,7 +179,7 @@ export function whyDrop(p) {
     const ch = new Chess(played[2].fen); const to = replyUci.slice(2, 4); const mover = ch.get(to);
     if (mover) {
       const hit = SQS.map(sq => ({ sq, x: ch.get(sq) })).filter(o => o.x && o.x.color === me && o.x.type !== 'p' && ch.attackers(o.sq, flip(me)).includes(to) && (VAL[o.x.type] > VAL[mover.type] || !ch.attackers(o.sq, me).length));
-      if (hit.length && hit[0].x.type !== 'k') { pts.push(`${O === 'you' ? 'You answer' : 'Your opponent answers'} with ${replySan}, which attacks ${mine ? 'your' : 'their'} ${NAME[hit[0].x.type]} on ${hit[0].sq}. ${mine ? 'You have' : 'They have'} to move it again, so ${O} gains a free move (a tempo).`); tags.push('tempo'); }
+      if (hit.length && hit[0].x.type !== 'k') { pts.push(`${O === 'you' ? 'You answer' : 'Your opponent answers'} with ${replySan}, which attacks ${mine ? 'your' : 'their'} ${NAME[hit[0].x.type]} on ${hit[0].sq}. ${mine ? 'You have' : 'They have'} to move it again, so ${O} ${O === 'you' ? 'gain' : 'gains'} a free move (a tempo).`); tags.push('tempo'); }
     }
   }
 
