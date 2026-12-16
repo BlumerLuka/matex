@@ -21,3 +21,7 @@
 .cz-game .cz-item{padding:var(--s3) 0;border-top:1px solid var(--line)}
 .cz-game .cz-item:first-of-type{border-top:0}
 .cz-game .cz-ignore{margin-top:var(--s3)}
+.cz-cover{display:flex;gap:var(--s3);align-items:center;margin-bottom:var(--s3);border-color:var(--acc)}
+@media (max-width:600px){.cz-cover{flex-direction:column;align-items:stretch}}
+.cz-mix{margin-bottom:var(--s3);border-color:var(--warn)}
+.cz-mix p{margin-top:4px}

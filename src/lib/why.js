@@ -168,7 +168,8 @@ export function whyDrop(p) {
       if (!headline) headline = `${mine ? 'You' : 'They'} could have won ${amount(sg.end - sg.start)}`;
       pts.push(j <= 1 ? `${mine ? 'You' : 'They'} could simply take with ${bs}.` : `${pvToSan(fenBefore, best.pv, 1)[0]} wins ${amount(sg.end - sg.start)} after ${moves} moves: ${bs}.`);
       const h = j <= 1 ? 'now' : j <= 5 ? 'soon' : 'deep';
-      if (!tags.includes('material')) horizon = h;
+      // When both happen, the bigger swing decides how far ahead it was; a free capture right now wins.
+      if (!tags.includes('material') || j <= 1 || (sg.end - sg.start) > Math.abs(sp.end - sp.start)) horizon = h;
       tags.push('missed-material');
     }
     if (tags.length) return { headline, points: pts, horizon, tags, size: p.loss };

@@ -8,21 +8,28 @@ import { username } from './profile.js';
 import { toast } from '../ui.js';
 
 let running = false;
-export const reviewing = { id: null, left: 0 };
+export const reviewing = { id: null, left: 0, batch: false }; // batch: a review asked for on the Improve page
 const emit = () => window.dispatchEvent(new CustomEvent('autoreview', { detail: { ...reviewing } }));
 
-export async function checkNewGames() {
+// days: also review older unreviewed games from the last N days (the Improve page asks for this).
+let queued = null; // a request made while a review was running; it runs right after
+export async function checkNewGames(opts = {}) {
+  const { days = 0, limit = 0 } = opts;
   const user = username();
-  if (running || !user || !store.get('onboarded')) return;
+  if (!user || !store.get('onboarded')) return;
+  if (running) { if (days) queued = opts; return; }
   running = true;
   try {
     let since = store.get('autoFrom');
     if (!since) { since = Date.now(); store.set('autoFrom', since); }
+    if (days) since = Math.min(since, Date.now() - days * 864e5);
     const done = store.get('analysed', {});
-    const todo = (await recentGames(user, 20))
-      .filter(g => g.end_time * 1000 > since && g.url && !done[g.url.split('/').pop()]?.full)
-      .reverse(); // oldest first
-    reviewing.left = todo.length; emit();
+    // Newest first, so the latest games (and your plan) are up to date soonest. Looks back 60 games (or the
+    // latest `limit` from the Improve page), not 20:
+    // a busy blitz session easily has more games than that between two visits.
+    const todo = (await recentGames(user, limit || 60))
+      .filter(g => g.end_time * 1000 > since && g.url && !done[g.url.split('/').pop()]?.full);
+    reviewing.left = todo.length; reviewing.batch = !!days; emit();
     for (const g of todo) {
       const id = g.url.split('/').pop();
       if (store.get('analysed', {})[id]?.full) { reviewing.left--; continue; }
@@ -35,8 +42,9 @@ export async function checkNewGames() {
       toast(`Your game against ${sum.opp} is reviewed: ${sum.acc != null ? sum.acc.toFixed(0) + '% accuracy' : 'open it on Games'}.`, 5000);
     }
   } catch (e) { console.warn('auto review', e.message); }
-  reviewing.id = null; reviewing.left = 0; emit();
   running = false;
+  if (queued) { const q = queued; queued = null; return checkNewGames(q); }
+  reviewing.id = null; reviewing.left = 0; reviewing.batch = false; emit();
 }
 export const markSeen = id => store.update('newReviews', [], l => l.filter(x => x !== id));
 

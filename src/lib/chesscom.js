@@ -39,7 +39,7 @@ export async function archives(user) {
 export async function monthGames(url) { return (await getJson(url)).games || []; }
 export async function recentGames(user, n = 40) {
   const arcs = await archives(user); const out = [];
-  for (let i = arcs.length - 1; i >= 0 && out.length < n; i--) out.push(...(await monthGames(arcs[i])).reverse());
+  for (let i = arcs.length - 1; i >= 0 && out.length < n; i--) out.push(...[...(await monthGames(arcs[i]))].reverse()); // copy first: reversing the cached list in place flipped its order on every other call
   return out.filter(g => g.rules === 'chess').slice(0, n);
 }
 export async function findGame(user, id, maxMonths = 36, onProgress) {

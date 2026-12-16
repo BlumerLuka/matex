@@ -263,7 +263,11 @@ export function explain(p) {
     } else if (gain >= 2 && !out.tags.includes('hung-piece') && !out.tags.includes('allowed-tactic') && !out.tags.includes('allowed-mate')) {
       out.tags.push('missed-win');
       const what = gain >= 8 ? 'the queen' : gain >= 4 ? 'a rook\'s worth of material' : gain >= 2.5 ? 'a piece' : 'material';
-      out.headline = out.headline || `Missed a chance to win ${what}`;
+      // A piece you could simply take: name it ("their queen"), that is what you will remember.
+      const victim = new Chess(p.fenBefore).get(bestUci.slice(2, 4));
+      const free = victim && victim.color !== me && VAL[victim.type] >= 3;
+      out.headline = out.headline || (free ? `Missed: ${bestSan[0]} takes their ${NAME[victim.type]}` : `Missed a chance to win ${what}`);
+      if (free) out.missedTake = true;
       out.why.push(`${bestSan[0]} would have won ${what}: ${describeBody(p.fenBefore, bestUci).toLowerCase()}`);
     }
 
