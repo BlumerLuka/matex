@@ -165,8 +165,11 @@ export function whyDrop(p) {
       const j = whenSettles(sg.at, sg.endIdx);
       const moves = Math.ceil(j / 2);
       const bs = pvToSan(fenBefore, best.pv, Math.max(1, j)).join(' ');
-      if (!headline) headline = `${mine ? 'You' : 'They'} could have won ${amount(sg.end - sg.start)}`;
-      pts.push(j <= 1 ? `${mine ? 'You' : 'They'} could simply take with ${bs}.` : `${pvToSan(fenBefore, best.pv, 1)[0]} wins ${amount(sg.end - sg.start)} after ${moves} moves: ${bs}.`);
+      // Your move won material too (both took the same bishop): only the difference was missed.
+      const alsoWon = sp.end > sp.start;
+      if (!headline) headline = alsoWon ? `${mine ? 'You' : 'They'} could have kept ${amount(diff)} more` : `${mine ? 'You' : 'They'} could have won ${amount(sg.end - sg.start)}`;
+      pts.push(alsoWon ? `${mine ? 'Your' : 'Their'} move wins material too, but ${pvToSan(fenBefore, best.pv, 1)[0]} ends up ${amount(diff)} better: ${bs}.`
+        : j <= 1 ? `${mine ? 'You' : 'They'} could simply take with ${bs}.` : `${pvToSan(fenBefore, best.pv, 1)[0]} wins ${amount(sg.end - sg.start)} after ${moves} moves: ${bs}.`);
       const h = j <= 1 ? 'now' : j <= 5 ? 'soon' : 'deep';
       // When both happen, the bigger swing decides how far ahead it was; a free capture right now wins.
       if (!tags.includes('material') || j <= 1 || (sg.end - sg.start) > Math.abs(sp.end - sp.start)) horizon = h;
@@ -193,8 +196,12 @@ export function whyDrop(p) {
   const bestSan = pvToSan(fenBefore, best.pv, 1)[0];
   let bd = ''; try { bd = describeBody(fenBefore, best.pv[0]); } catch {}
   pts.push(`The engine prefers ${bestSan}${bd ? `: ${bd.charAt(0).toLowerCase() + bd.slice(1)}` : '.'}`);
-  if (!tags.length) pts.splice(pts.length - 1, 0, `Nothing concrete is lost. The engine just thinks the position after ${bestSan} is easier to play over the next moves. Drops this small are normal and mostly not worth worrying about.`);
+  // Only call a drop small when it is: a mistake-sized drop with no clear reason still matters.
+  const big = (p.loss || 0) >= 8;
+  if (!tags.length) pts.splice(pts.length - 1, 0, big
+    ? `Nothing is lost right away, but this is a big drop: in the engine's line ${mine ? 'your' : 'their'} position gets clearly harder over the next moves. Play through ${bestSan} on the board to see the idea.`
+    : `Nothing concrete is lost. The engine just thinks the position after ${bestSan} is easier to play over the next moves. Drops this small are normal and mostly not worth worrying about.`);
   if (tags.includes('tempo')) horizon = 'now';
-  headline = tags.includes('tempo') ? 'It loses time' : tags.includes('king') ? `${Your} king gets less safe` : tags.includes('development') ? 'Development falls behind' : tags.includes('activity') ? `${Your} pieces get less active` : tags.includes('centre') ? 'It gives up the centre' : tags.includes('bishops') ? 'It gives up the bishop pair' : tags.includes('pawns') ? `It weakens ${mine ? 'your' : 'their'} pawns` : tags.includes('passed') ? 'It is about passed pawns' : tags.includes('files') ? 'It gives up an open file' : 'A slightly worse plan';
+  headline = tags.includes('tempo') ? 'It loses time' : tags.includes('king') ? `${Your} king gets less safe` : tags.includes('development') ? 'Development falls behind' : tags.includes('activity') ? `${Your} pieces get less active` : tags.includes('centre') ? 'It gives up the centre' : tags.includes('bishops') ? 'It gives up the bishop pair' : tags.includes('pawns') ? `It weakens ${mine ? 'your' : 'their'} pawns` : tags.includes('passed') ? 'It is about passed pawns' : tags.includes('files') ? 'It gives up an open file' : big ? 'The engine had a much better plan' : 'A slightly worse plan';
   return { headline, points: pts, horizon, tags, size: p.loss };
 }

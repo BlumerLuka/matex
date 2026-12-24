@@ -42,7 +42,8 @@ function targetsOf(chess, from) {
 export function materialSwing(fen, pv, color, maxPlies = 8) {
   const c = new Chess(fen); const start = materialBalance(c, color);
   let last = start, plies = 0;
-  for (let i = 0; i < pv.length && i < maxPlies + 3; i++) {
+  // Never stop in the middle of an exchange (Qxe6 Qxe6 fxe6 is a queen trade, not a lost queen).
+  for (let i = 0; i < pv.length && i < maxPlies + 10; i++) {
     const m = uciMove(c, pv[i]); if (!m) break;
     plies++;
     const nextIsCapture = (() => { const u = pv[i + 1]; if (!u) return false; const t = c.get(u.slice(2, 4)); return !!t; })();
@@ -136,7 +137,11 @@ export function sacrifice(fen, uci) {
 }
 
 const an = n => (/^[aeiou]/.test(n) ? 'an ' : 'a ') + n;
-const pieceList = arr => arr.map(t => `${t.type === 'k' ? 'king' : NAME[t.type]}`).join(' and ');
+const pieceList = arr => {
+  const names = arr.map(t => (t.type === 'k' ? 'king' : NAME[t.type]));
+  if (names.length === 2 && names[0] === names[1]) return `two ${names[0]}s`; // "two rooks", not "rook and rook"
+  return names.join(' and ');
+};
 
 // One-line description of why a move is good: "Nxe5 takes a knight ..."
 export function describeMove(fen, uci) { const d = moveBody(fen, uci); return d ? `${d.san} ${d.body}` : ''; }
@@ -218,7 +223,12 @@ export function explain(p) {
     const refSan = pvToSan(p.fenAfter, ref.pv, 8);
     const refLine = sanLine(p.fenAfter, refSan);
     const matedSoon = ref.mate !== undefined && ref.mate !== null && (me === 'w' ? ref.mate < 0 : ref.mate > 0);
-    const swing = materialSwing(p.fenAfter, ref.pv, me);
+    // Count from before your move, so a capture you just made counts too (taking a knight and being taken
+    // back is a trade, not a lost bishop), and compare with the best line: material the best move would also
+    // have lost is not your mistake.
+    const played = materialSwing(p.fenBefore, [p.uci, ...ref.pv], me, 9);
+    const bestSw = best ? materialSwing(p.fenBefore, best.pv, me) : 0;
+    const swing = played <= -2 ? Math.max(played, played - bestSw) : 0;
     const after = new Chess(p.fenAfter);
     const movedHangs = isHanging(after, p.uci.slice(2, 4)) && ref.pv[0]?.slice(2, 4) === p.uci.slice(2, 4);
     const oppMotif = ref.pv[0] ? motifs(p.fenAfter, ref.pv[0]) : { tags: [] };
@@ -254,7 +264,10 @@ export function explain(p) {
     const bestUci = best.pv[0];
     const bestSan = pvToSan(p.fenBefore, best.pv, 8);
     const bestMate = best.mate !== undefined && best.mate !== null && (me === 'w' ? best.mate > 0 : best.mate < 0);
-    const gain = materialSwing(p.fenBefore, best.pv, me);
+    // What the best move wins on top of what your move got (both took the same bishop = nothing missed).
+    const bestGain = materialSwing(p.fenBefore, best.pv, me);
+    const playedGain = ref ? materialSwing(p.fenBefore, [p.uci, ...ref.pv], me, 9) : 0;
+    const gain = bestGain >= 2 ? bestGain - Math.max(0, playedGain) : 0;
     out.better = { uci: bestUci, san: bestSan[0], line: sanLine(p.fenBefore, bestSan), desc: describeBody(p.fenBefore, bestUci) };
     if (bestMate) {
       out.tags.push('missed-mate');
@@ -265,9 +278,12 @@ export function explain(p) {
       const what = gain >= 8 ? 'the queen' : gain >= 4 ? 'a rook\'s worth of material' : gain >= 2.5 ? 'a piece' : 'material';
       // A piece you could simply take: name it ("their queen"), that is what you will remember.
       const victim = new Chess(p.fenBefore).get(bestUci.slice(2, 4));
-      const free = victim && victim.color !== me && VAL[victim.type] >= 3;
+      const free = victim && victim.color !== me && VAL[victim.type] >= 3 && p.uci.slice(2, 4) !== bestUci.slice(2, 4);
       out.headline = out.headline || (free ? `Missed: ${bestSan[0]} takes their ${NAME[victim.type]}` : `Missed a chance to win ${what}`);
       if (free) out.missedTake = true;
+      // A free capture or a fork is a one-move idea, however long the engine line behind it is.
+      let bm = { tags: [] }; try { bm = motifs(p.fenBefore, bestUci); } catch {}
+      if (free || bm.tags.includes('fork')) out.horizon = 'now';
       out.why.push(`${bestSan[0]} would have won ${what}: ${describeBody(p.fenBefore, bestUci).toLowerCase()}`);
     }
 
